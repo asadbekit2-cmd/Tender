@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TenderReestr — Tender va Auksionlar Reestri</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- Login View -->
+  <section id="auth-screen" class="auth-screen" aria-labelledby="auth-title" hidden>
+    <div class="auth-card">
+      <div class="auth-top">
+        <div class="brand-group">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>
+              <rect x="9" y="3" width="6" height="4" rx="1"/>
+              <path d="M9 12h6"/>
+              <path d="M9 16h4"/>
+            </svg>
+          </div>
+          <div>
+            <span class="brand-name">TenderReestr</span>
+            <span class="brand-badge" data-i18n="authSubbrand">Online reestr platformasi</span>
+          </div>
+        </div>
+        <div class="lang-switch" role="group" aria-label="Tilni tanlash">
+          <button type="button" class="lang-btn is-active" data-lang="uz" aria-pressed="true">UZ</button>
+          <button type="button" class="lang-btn" data-lang="ru" aria-pressed="false">RU</button>
+        </div>
+      </div>
+
+      <h1 id="auth-title" class="auth-title" data-i18n="authTitle">Platformaga kirish</h1>
+      <p class="auth-desc" data-i18n="authDesc">Saqlangan lotlaringizni istalgan qurilmadan ko‘rish va boshqarish uchun tizimga kiring.</p>
+
+      <form id="login-form" method="POST" novalidate>
+        <div class="field">
+          <label for="login-username" data-i18n="loginLabel">Login</label>
+          <input
+            type="text"
+            id="login-username"
+            name="username"
+            autocomplete="username"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            enterkeyhint="next"
+            required
+          >
+        </div>
+
+        <div class="field">
+          <label for="login-password" data-i18n="passwordLabel">Parol</label>
+          <div class="password-wrap">
+            <input
+              type="password"
+              id="login-password"
+              name="password"
+              autocomplete="current-password"
+              enterkeyhint="done"
+              required
+            >
+            <button
+              type="button"
+              id="toggle-password"
+              class="icon-btn password-toggle"
+              aria-pressed="false"
+              aria-label="Parolni ko‘rsatish"
+            >
+              <svg class="icon-eye" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              <svg class="icon-eye-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" hidden>
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+                <line x1="1" y1="1" x2="23" y2="23"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <p class="form-banner-error" id="login-error" role="alert" hidden></p>
+
+        <button type="submit" class="btn btn-primary auth-submit" id="login-submit-btn" data-i18n="btnLogin">Kirish</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Main Authenticated Workspace -->
+  <div id="app-shell" hidden>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-group">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>
+              <rect x="9" y="3" width="6" height="4" rx="1"/>
+              <path d="M9 12h6"/>
+              <path d="M9 16h4"/>
+            </svg>
+          </div>
+          <div>
+            <span class="brand-name">TenderReestr</span>
+            <span class="brand-badge" data-i18n="moduleBadge">Reestr moduli</span>
+          </div>
+        </div>
+
+        <nav class="platform-nav" aria-label="Platforma bo‘limlari">
+          <a href="#registry" class="nav-pill is-active" aria-current="page" data-i18n="navRegistry">Lotlar reestri</a>
+          <span class="nav-pill is-soon" title="Keyingi bosqichda qo‘shiladi">
+            <span data-i18n="navAnalytics">Analitika</span>
+            <span class="soon-tag" data-i18n="soon">Tez kunda</span>
+          </span>
+        </nav>
+
+        <div class="topbar-actions">
+          <div class="lang-switch" role="group" aria-label="Tilni tanlash">
+            <button type="button" class="lang-btn is-active" data-lang="uz" aria-pressed="true">UZ</button>
+            <button type="button" class="lang-btn" data-lang="ru" aria-pressed="false">RU</button>
+          </div>
+          <button type="button" class="btn btn-secondary" id="open-import-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <span data-i18n="btnImport">Exceldan yuklash</span>
+          </button>
+          <a class="btn btn-secondary" href="/api/export.csv" download="tender-reestr.csv">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span data-i18n="btnExport">Excelga eksport</span>
+          </a>
+          <button type="button" class="btn btn-primary" id="open-add-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"/>
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            <span data-i18n="btnAdd">Yangi lot</span>
+          </button>
+          <button type="button" class="btn btn-ghost" id="logout-btn" title="Chiqish">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+            <span data-i18n="btnLogout">Chiqish</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="page-main" id="registry">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title" data-i18n="pageTitle">Tender va auksion lotlari reestri</h1>
+          <p class="page-subtitle" data-i18n="pageSubtitle">Barcha lotlar, treyderlar, muddatlar, summalar va natijalarni yagona jadvalda yuriting.</p>
+        </div>
+      </div>
+
+      <section class="kpi-grid" aria-label="Asosiy ko‘rsatkichlar">
+        <article class="kpi-card">
+          <span class="kpi-label" data-i18n="kpiTotal">Jami lotlar</span>
+          <strong class="kpi-value" id="kpi-total">0</strong>
+          <span class="kpi-meta" id="kpi-submitted-meta">0 topshirilgan</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label" data-i18n="kpiWon">Yutuqlar (Выигрыш)</span>
+          <strong class="kpi-value kpi-value-win" id="kpi-won">0</strong>
+          <span class="kpi-meta" id="kpi-pending-meta">0 protokol kutilmoqda</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label" data-i18n="kpiStartSum">Boshlang‘ich summa</span>
+          <strong class="kpi-value kpi-money" id="kpi-start-sum">0 UZS</strong>
+          <span class="kpi-meta" data-i18n="kpiFilteredScope">Joriy filtr bo‘yicha</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label" data-i18n="kpiProposedSum">Taklif qilingan summa</span>
+          <strong class="kpi-value kpi-money" id="kpi-proposed-sum">0 UZS</strong>
+          <span class="kpi-meta" id="kpi-diff-meta">Farq: 0%</span>
+        </article>
+      </section>
+
+      <section class="registry-card" aria-labelledby="registry-caption">
+        <search class="toolbar">
+          <form class="filter-bar" id="filter-form">
+            <div class="filter-search">
+              <label for="search-input" class="visually-hidden" data-i18n="searchLabel">Qidirish</label>
+              <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input
+                type="search"
+                id="search-input"
+                name="q"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+                data-i18n-placeholder="searchPlaceholder"
+                placeholder="Mahsulot, treyder, lot raqami yoki izoh bo‘yicha qidirish..."
+              >
+            </div>
+
+            <div class="filter-controls">
+              <div class="filter-field">
+                <label for="filter-type" class="visually-hidden" data-i18n="colType">Turi</label>
+                <select id="filter-type" name="lot_type">
+                  <option value="" data-i18n="allTypes">Barcha turlar</option>
+                  <option value="Тендер">Тендер</option>
+                  <option value="Отбор">Отбор</option>
+                  <option value="Аукцион">Аукцион</option>
+                </select>
+              </div>
+
+              <div class="filter-field">
+                <label for="filter-status" class="visually-hidden" data-i18n="colStatus">Holat</label>
+                <select id="filter-status" name="lot_status">
+                  <option value="" data-i18n="allStatuses">Barcha holatlar</option>
+                  <option value="Подали">Подали</option>
+                  <option value="Подготовка">Подготовка</option>
+                  <option value="Не подано">Не подано</option>
+                  <option value="Отменен">Отменен</option>
+                  <option value="__empty__" data-i18n="emptyValue">(Bo‘sh)</option>
+                </select>
+              </div>
+
+              <div class="filter-field">
+                <label for="filter-result" class="visually-hidden" data-i18n="colResult">Natija</label>
+                <select id="filter-result" name="result">
+                  <option value="" data-i18n="allResults">Barcha natijalar</option>
+                  <option value="Выигрыш">Выигрыш</option>
+                  <option value="Ожидаем протокол">Ожидаем протокол</option>
+                  <option value="Торг не состоялся">Торг не состоялся</option>
+                  <option value="Перевыставили">Перевыставили</option>
+                  <option value="Проигрыш">Проигрыш</option>
+                  <option value="__empty__" data-i18n="emptyValue">(Bo‘sh)</option>
+                </select>
+              </div>
+
+              <button type="button" class="btn btn-ghost" id="reset-filters-btn" hidden data-i18n="btnReset">Tozalash</button>
+            </div>
+          </form>
+        </search>
+
+        <p id="table-status" role="status" class="visually-hidden"></p>
+
+        <div tabindex="0" role="region" aria-labelledby="registry-caption" class="table-wrapper">
+          <table id="lots-table">
+            <caption id="registry-caption" class="visually-hidden">Tender va auksion lotlari reestri jadvali</caption>
+            <thead>
+              <tr>
+                <th scope="col" class="col-num" data-type="number">
+                  <button type="button" commandfor="lots-table" command="--sort" aria-description="Tartiblash">#</button>
+                </th>
+                <th scope="col" class="col-product" data-type="text">
+                  <button type="button" commandfor="lots-table" command="--sort" aria-description="Tartiblash">
+                    <span data-i18n="colProduct">Kompaniya / Mahsulot</span>
+                    <svg class="sort-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M8 9l4-4 4 4"/>
+                      <path d="M16 15l-4 4-4-4"/>
+                    </svg>
+                  </button>
+                </th>
+                <th scope="col" class="col-trader" data-type="text">
+                  <button type="button" commandfor="lots-table" command="--sort" aria-description="Tartiblash">
+                    <span data-i18n="colTrader">Treyder / Ism - Tel</span>
+                    <svg class="sort-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M8 9l4-4 4 4"/>
+                      <path d="M16 15l-4 4-4-4"/>
+                    </svg>
+                  </button>
+                </th>
+                <th scope="col" class="col-type" data-type="text">
+                  <button type="button" commandfor="lots-table" command="--sort" aria-description="Tartiblash">
+                    <span data-i18n="colType">Tender / Tanlov</span>
+                    <svg class="sort-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M8 9l4-4 4 4"/>
+                      <path d="M16 15l-4 4-4-4"/>
+                    </svg>
+                  </button>
+                </th>
+                <th scope="col" class="col-link" data-i18n="colLink">Lot havolasi</th>
+                <th scope="col" class="col-date" data-type="number">
+                  <button type="button" commandfor="lots-table" command="--sort" aria-description="Tartiblash">
+                    <span data-i18n="colDate">Savdo tugash sanasi</span>
+                    <svg class="sort-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M8 9l4-4 4 4"/>
+                      <path d="M16 15l-4 4-4-4"/>
+                    </svg>
+                  </button>
+                </th>
+                <th scope="col" class="col-amount" data-type="number">
+                  <button type="button" commandfor="lots-table" command="--sort" aria-description="Tartiblash">
+                    <span data-i18n="colStartSum">Boshlang‘ich summa</span>
+                    <svg class="sort-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M8 9l4-4 4 4"/>
+                      <path d="M16 15l-4 4-4-4"/>
+                    </svg>
+                  </button>
+                </th>
+                <th scope="col" class="col-amount" data-type="number">
+                  <button type="button" commandfor="lots-table" command="--sort" aria-description="Tartiblash">
+                    <span data-i18n="colProposedSum">Taklif qilingan summa</span>
+                    <svg class="sort-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M8 9l4-4 4 4"/>
+                      <path d="M16 15l-4 4-4-4"/>
+                    </svg>
+                  </button>
+                </th>
+                <th scope="col" class="col-status" data-type="text">
+                  <button type="button" commandfor="lots-table" command="--sort" aria-description="Tartiblash">
+                    <span data-i18n="colStatus">Lot holati</span>
+                    <svg class="sort-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M8 9l4-4 4 4"/>
+                      <path d="M16 15l-4 4-4-4"/>
+                    </svg>
+                  </button>
+                </th>
+                <th scope="col" class="col-result" data-type="text">
+                  <button type="button" commandfor="lots-table" command="--sort" aria-description="Tartiblash">
+                    <span data-i18n="colResult">Natija</span>
+                    <svg class="sort-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M8 9l4-4 4 4"/>
+                      <path d="M16 15l-4 4-4-4"/>
+                    </svg>
+                  </button>
+                </th>
+                <th scope="col" class="col-actions" data-i18n="colActions">Amallar</th>
+              </tr>
+            </thead>
+            <tbody id="lots-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="empty-state" id="empty-state" hidden>
+          <p class="empty-title" data-i18n="emptyTitle">Lotlar topilmadi</p>
+          <p class="empty-desc" data-i18n="emptyDesc">Filtrlarni tozalang yoki yangi lot qo‘shing.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Add / Edit Lot Modal -->
+  <dialog id="lot-dialog" aria-labelledby="lot-dialog-title" closedby="closerequest">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <h1 id="lot-dialog-title" class="modal-title">Yangi lot qo‘shish</h1>
+        <button type="button" class="icon-btn" id="lot-dialog-close" aria-label="Yopish">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <form id="lot-form" novalidate>
+        <input type="hidden" id="lot-id" name="id">
+
+        <div class="form-grid">
+          <div class="field field-span-2">
+            <label for="f-company"><span data-i18n="colProduct">Kompaniya / Mahsulot</span> <span aria-hidden="true" class="req">*</span></label>
+            <input type="text" id="f-company" name="company_product" required maxlength="250" autofocus placeholder="Masalan: Бульдозер / Трубы / Сервер">
+            <span class="field-error" id="err-company" role="alert"></span>
+          </div>
+
+          <div class="field">
+            <label for="f-trader" data-i18n="colTrader">Treyder / Ism - Tel</label>
+            <input type="text" id="f-trader" name="trader" maxlength="160" placeholder="Masalan: Иванов Олег +99890...">
+          </div>
+
+          <div class="field">
+            <label for="f-type" data-i18n="colType">Tender / Tanlov</label>
+            <input type="text" id="f-type" name="lot_type" list="lot-types-list" placeholder="Тендер">
+            <datalist id="lot-types-list">
+              <option value="Тендер"></option>
+              <option value="Отбор"></option>
+              <option value="Аукцион"></option>
+            </datalist>
+          </div>
+
+          <div class="field">
+            <label for="f-url" data-i18n="colLink">Lot havolasi</label>
+            <input type="url" id="f-url" name="lot_url" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="https://etender.uzex.uz/lot/...">
+            <span class="field-error" id="err-url" role="alert"></span>
+          </div>
+
+          <div class="field">
+            <label for="f-date" data-i18n="colDate">Savdo tugash sanasi</label>
+            <input type="datetime-local" id="f-date" name="end_date">
+          </div>
+
+          <div class="field">
+            <label for="f-start-amount" data-i18n="fStartAmount">Boshlang‘ich summa (UZS)</label>
+            <input type="text" id="f-start-amount" name="starting_amount" inputmode="numeric" placeholder="2 851 219 900">
+          </div>
+
+          <div class="field">
+            <label for="f-proposed-amount" data-i18n="fProposedAmount">Taklif qilingan summa (UZS)</label>
+            <input type="text" id="f-proposed-amount" name="proposed_amount" inputmode="numeric" placeholder="2 600 000 000">
+          </div>
+
+          <div class="field">
+            <label for="f-status" data-i18n="colStatus">Lot holati</label>
+            <select id="f-status" name="lot_status">
+              <option value="">— Tanlanmagan —</option>
+              <option value="Подали">Подали</option>
+              <option value="Подготовка">Подготовка</option>
+              <option value="Не подано">Не подано</option>
+              <option value="Отменен">Отменен</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="f-result" data-i18n="colResult">Natija</label>
+            <select id="f-result" name="result">
+              <option value="">— Kutilmoqda / Bo‘sh —</option>
+              <option value="Выигрыш">Выигрыш</option>
+              <option value="Ожидаем протокол">Ожидаем протокол</option>
+              <option value="Торг не состоялся">Торг не состоялся</option>
+              <option value="Перевыставили">Перевыставили</option>
+              <option value="Проигрыш">Проигрыш</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="f-source-note" data-i18n="fSourceNote">Kontakt / Manba / Izoh (Excel J-M)</label>
+            <input type="text" id="f-source-note" name="source_note" placeholder="API · Диана · 861561234">
+          </div>
+
+          <div class="field">
+            <label for="f-source-url" data-i18n="fSourceUrl">Manba sayti (ixtiyoriy)</label>
+            <input type="url" id="f-source-url" name="source_url" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="https://www.api.com">
+          </div>
+        </div>
+
+        <p class="form-banner-error" id="form-error" role="alert" hidden></p>
+
+        <div class="modal-footer modal-footer-between">
+          <button type="button" class="btn btn-danger-ghost" id="lot-modal-delete-btn" hidden data-i18n="btnDeleteConfirm">O‘chirish</button>
+          <div class="modal-footer-actions">
+            <button type="button" class="btn btn-secondary" id="lot-cancel-btn" data-i18n="btnCancel">Bekor qilish</button>
+            <button type="submit" class="btn btn-primary" id="lot-save-btn" data-i18n="btnSave">Saqlash</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Import from Excel Modal -->
+  <dialog id="import-dialog" aria-labelledby="import-dialog-title" closedby="any">
+    <div class="modal-shell modal-shell-wide">
+      <div class="modal-header">
+        <h1 id="import-dialog-title" class="modal-title" data-i18n="importTitle">Exceldan nusxalab yuklash</h1>
+        <button type="button" class="icon-btn" id="import-dialog-close" aria-label="Yopish">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <form id="import-form">
+        <p class="import-hint" data-i18n="importHint">
+          Excel jadvalidan A–I ustunlarini belgilab nusxa oling (Ctrl+C) va quyidagi maydonga tashlang (Ctrl+V). Yoki CSV fayl tanlang.
+        </p>
+
+        <div class="field">
+          <label for="import-file" data-i18n="importFileLabel">CSV fayl tanlash (ixtiyoriy)</label>
+          <input type="file" id="import-file" accept=".csv,.tsv,.txt">
+        </div>
+
+        <div class="field">
+          <label for="import-text" data-i18n="importPasteLabel">Excel qatorlari (Tab yoki vergul bilan ajratilgan)</label>
+          <textarea id="import-text" rows="6" placeholder="Бульдозер	Иванов Олег	Отбор	https://etender.uzex.uz/lot/345624	3/15/2024 19:16	2,851,219,900 UZS	2,600,000,000 UZS	Подали	Торг не состоялся"></textarea>
+        </div>
+
+        <div class="import-preview" id="import-preview" hidden>
+          <p class="preview-count" id="import-preview-count"></p>
+        </div>
+
+        <p class="form-banner-error" id="import-error" role="alert" hidden></p>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="import-cancel-btn" data-i18n="btnCancel">Bekor qilish</button>
+          <button type="submit" class="btn btn-primary" id="import-submit-btn" data-i18n="btnImportConfirm">Reestrga qo‘shish</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Delete Confirmation Modal -->
+  <dialog id="delete-dialog" aria-labelledby="delete-dialog-title" closedby="any">
+    <div class="modal-shell modal-shell-sm">
+      <h1 id="delete-dialog-title" class="modal-title" data-i18n="deleteTitle">Lotni o‘chirish</h1>
+      <p class="delete-msg" id="delete-msg"></p>
+      <form method="dialog" class="modal-footer">
+        <button type="submit" value="cancel" class="btn btn-secondary" autofocus data-i18n="btnCancel">Bekor qilish</button>
+        <button type="submit" value="confirm" class="btn btn-danger" data-i18n="btnDeleteConfirm">O‘chirish</button>
+      </form>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+data
+tender.db
+tender.db-wal
+tender.db-shm
+node_modules
+.git
+.env

@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: tender-reestr
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    disk:
+      name: tender-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: DB_PATH
+        value: /data/tender.db
+      - key: HOST
+        value: 0.0.0.0
+      - key: AUTH_USERNAME
+        value: Tender
+      - key: AUTH_PASSWORD
+        sync: false
