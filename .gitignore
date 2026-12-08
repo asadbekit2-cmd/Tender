@@ -3,4 +3,5 @@ data/
 *.db-wal
 *.db-shm
 node_modules/
+.netlify/
 .env

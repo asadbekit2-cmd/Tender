@@ -22,7 +22,7 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
 
 const AUTH_USERNAME = process.env.AUTH_USERNAME || 'Tender';
-const AUTH_PASSWORD = process.env.AUTH_PASSWORD || 'A.a.a.2006';
+const DEFAULT_PASSWORD_SHA256 = '5de7545b72060ba72e6c142e437585359fa7771b9b45318d68487de1edebc7eb';
 const SESSION_COOKIE = 'tender_session';
 const SESSION_TTL_SEC = 30 * 24 * 60 * 60;
 
@@ -372,7 +372,12 @@ const server = http.createServer(async (req, res) => {
       const password = String(body.password ?? '');
 
       const validUser = timingSafeEqualStr(username, AUTH_USERNAME);
-      const validPass = timingSafeEqualStr(password, AUTH_PASSWORD);
+      const validPass = process.env.AUTH_PASSWORD
+        ? timingSafeEqualStr(password, process.env.AUTH_PASSWORD)
+        : crypto.timingSafeEqual(
+            crypto.createHash('sha256').update(password).digest(),
+            Buffer.from(DEFAULT_PASSWORD_SHA256, 'hex')
+          );
 
       if (!validUser || !validPass) {
         recordFailedLogin(ip);

@@ -1,8 +1,17 @@
 # TenderReestr — Online Deploy Qo‘llanmasi
 
-Loyiha **Node.js 22+** (`node:sqlite` bilan, qo‘shimcha paketlarsiz) asosida qurilgan. Barcha lotlar va sessiyalar serverdagi SQLite bazasida (`DB_PATH`) saqlanadi, shuning uchun telefon, noutbuk yoki boshqa qurilmadan kirganda ham doim oxirgi saqlangan ma’lumotlar bilan davom etadi.
+Loyiha **Netlify** (`Netlify Functions` + `Netlify Database`) hamda mahalliy **Node.js 22+** (`node:sqlite`) da ishlashga tayyor.
 
-## 1. Mahalliy ishga tushirish
+## 1. Netlify + GitHub orqali deploy (Tavsiya etiladi)
+
+- Konfiguratsiya: `netlify.toml` (`publish = "public"`, `functions = "netlify/functions"`)
+- Backend API: `netlify/functions/api.mts` (`/api/*`)
+- Ma’lumotlar bazasi: `@netlify/database` (`netlify/database/migrations/20261208191500_init_tender.sql`)
+- Muhit o‘zgaruvchilari (Netlify UI > Environment variables):
+  - `AUTH_USERNAME` — login (standart: `Tender`)
+  - `AUTH_PASSWORD` — parol (secret sifatida saqlanadi)
+
+## 2. Mahalliy ishga tushirish
 
 ```bash
 npm start
@@ -10,9 +19,7 @@ npm start
 
 Brauzerda oching: `http://localhost:3000`
 
-## 2. Docker / VPS orqali deploy (Tavsiya etiladi)
-
-Serverdagi ma’lumotlar konteyner yangilanganda ham o‘chib ketmasligi uchun `/data` papkasini volume qilib ulash kerak:
+## 3. Docker / VPS orqali deploy
 
 ```bash
 docker build -t tender-reestr .
@@ -23,14 +30,6 @@ docker run -d \
   -v tender_data:/data \
   -e DB_PATH=/data/tender.db \
   -e AUTH_USERNAME=Tender \
-  -e AUTH_PASSWORD=A.a.a.2006 \
+  -e AUTH_PASSWORD=<parolingiz> \
   tender-reestr
 ```
-
-## 3. Railway / Render / Fly.io orqali deploy
-
-- **Start command:** `node server.mjs` (yoki `Dockerfile`)
-- **Port:** `PORT` muhit o‘zgaruvchisini avtomatik oladi (`0.0.0.0:$PORT`)
-- **Health check:** `/api/health`
-- **Doimiy saqlash (Persistent Volume):** `/data` papkasiga volume ulang va `DB_PATH=/data/tender.db` qilib qo‘ying.
-- **Kirish ma’lumotlari:** `AUTH_USERNAME` va `AUTH_PASSWORD` muhit o‘zgaruvchilari orqali istalgan vaqtda o‘zgartirish mumkin (standart: `Tender` / `A.a.a.2006`).
