@@ -75,8 +75,15 @@ def list_lots(
 ):
     stmt = select(TenderLot)
     if q:
-        pattern = f"%{q.strip()}%"
-        stmt = stmt.where(or_(TenderLot.title.ilike(pattern), TenderLot.customer.ilike(pattern)))
+        pattern = f"%{q.strip().casefold()}%"
+        stmt = stmt.where(
+            or_(
+                func.lower(TenderLot.title).like(pattern),
+                func.lower(func.coalesce(TenderLot.customer, "")).like(pattern),
+                func.lower(TenderLot.external_id).like(pattern),
+                func.lower(func.coalesce(TenderLot.user_notes, "")).like(pattern),
+            )
+        )
     if source:
         stmt = stmt.where(TenderLot.source_key == source)
     if category:
@@ -84,7 +91,11 @@ def list_lots(
     if status:
         stmt = stmt.where(TenderLot.user_status == status)
 
-    stmt = stmt.order_by(desc(TenderLot.published_at), desc(TenderLot.created_at)).offset(offset).limit(limit)
+    stmt = (
+        stmt.order_by(desc(func.coalesce(TenderLot.published_at, TenderLot.created_at)), desc(TenderLot.id))
+        .offset(offset)
+        .limit(limit)
+    )
     return list(db.scalars(stmt))
 
 

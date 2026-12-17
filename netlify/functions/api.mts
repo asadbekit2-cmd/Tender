@@ -2,6 +2,7 @@ import type { Config, Context } from "@netlify/functions";
 import { getDatabase } from "@netlify/database";
 import { getStore } from "@netlify/blobs";
 import crypto from "node:crypto";
+import { syncAnalizLotsToDb } from "./analiz-sync-lib.mts";
 
 const db = getDatabase();
 const proposalsStore = getStore({ name: "proposals", consistency: "strong" });
@@ -504,35 +505,181 @@ export default async (req: Request, context: Context) => {
       return errorResponse("Avtorizatsiya talab qilinadi", 401);
     }
 
-    /* Proxy /api/analiz/* to Tender Analiz backend if configured */
+    /* /api/analiz/*: proxy if ANALIZ_API_URL is set, otherwise run natively in Netlify DB */
     if (pathname.startsWith("/api/analiz/")) {
       const analizBase = (Netlify.env.get("ANALIZ_API_URL") || "").replace(/\/+$/, "");
-      if (!analizBase) {
-        return errorResponse("ANALIZ_API_URL sozlanmagan", 503);
+      if (analizBase) {
+        const subPath = pathname.slice("/api/analiz".length);
+        const targetUrl = `${analizBase}/api${subPath}${url.search}`;
+        const fetchOpts: RequestInit = {
+          method: req.method,
+          headers: { "Content-Type": "application/json" }
+        };
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          fetchOpts.body = await req.text();
+        }
+        try {
+          const upstream = await fetch(targetUrl, fetchOpts);
+          const text = await upstream.text();
+          return new Response(text, {
+            status: upstream.status,
+            headers: {
+              "Content-Type": upstream.headers.get("content-type") || "application/json; charset=utf-8",
+              "Cache-Control": "no-store"
+            }
+          });
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : "Upstream error";
+          return errorResponse(`Tender Analiz serveriga ulanib bo‘lmadi: ${msg}`, 502);
+        }
       }
-      const subPath = pathname.slice("/api/analiz".length);
-      const targetUrl = `${analizBase}/api${subPath}${url.search}`;
-      const fetchOpts: RequestInit = {
-        method: req.method,
-        headers: { "Content-Type": "application/json" }
-      };
-      if (req.method !== "GET" && req.method !== "HEAD") {
-        fetchOpts.body = await req.text();
+
+      if (pathname === "/api/analiz/stats" && req.method === "GET") {
+        const statsRows = await db.sql`
+          SELECT
+            COUNT(*)::int AS total_lots,
+            COUNT(*) FILTER (WHERE user_status = 'new')::int AS new_lots,
+            COUNT(*) FILTER (WHERE user_status = 'reviewing')::int AS reviewing_lots,
+            COUNT(*) FILTER (WHERE reestr_lot_id IS NOT NULL)::int AS sent_to_reestr
+          FROM analiz_lots
+        `;
+        return jsonResponse(statsRows[0] || { total_lots: 0, new_lots: 0, reviewing_lots: 0, sent_to_reestr: 0 });
       }
-      try {
-        const upstream = await fetch(targetUrl, fetchOpts);
-        const text = await upstream.text();
-        return new Response(text, {
-          status: upstream.status,
-          headers: {
-            "Content-Type": upstream.headers.get("content-type") || "application/json; charset=utf-8",
-            "Cache-Control": "no-store"
-          }
-        });
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : "Upstream error";
-        return errorResponse(`Tender Analiz serveriga ulanib bo‘lmadi: ${msg}`, 502);
+
+      if (pathname === "/api/analiz/sync" && req.method === "POST") {
+        const summary = await syncAnalizLotsToDb();
+        return jsonResponse(summary);
       }
+
+      if (pathname === "/api/analiz/lots" && req.method === "GET") {
+        const countRows = await db.sql`SELECT COUNT(*)::int AS cnt FROM analiz_lots`;
+        if (Number(countRows[0]?.cnt || 0) === 0) {
+          await syncAnalizLotsToDb().catch(() => {});
+        }
+
+        const q = (url.searchParams.get("q") || "").trim();
+        const source = (url.searchParams.get("source") || "").trim();
+        const category = (url.searchParams.get("category") || "").trim();
+        const status = (url.searchParams.get("status") || "").trim();
+        const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") || 400)));
+        const offset = Math.max(0, Number(url.searchParams.get("offset") || 0));
+
+        const conditions: string[] = [];
+        const params: unknown[] = [];
+        if (q) {
+          params.push(`%${q}%`);
+          const p = `$${params.length}`;
+          conditions.push(`(title ILIKE ${p} OR COALESCE(customer, '') ILIKE ${p} OR external_id ILIKE ${p} OR COALESCE(user_notes, '') ILIKE ${p})`);
+        }
+        if (source) {
+          params.push(source);
+          conditions.push(`source_key = $${params.length}`);
+        }
+        if (category) {
+          params.push(category);
+          conditions.push(`category = $${params.length}`);
+        }
+        if (status) {
+          params.push(status);
+          conditions.push(`user_status = $${params.length}`);
+        }
+
+        const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+        params.push(limit, offset);
+        const querySql = `
+          SELECT id, source_key, source_name, external_id, title, customer, category,
+                 start_price, currency, published_at, deadline_at, url,
+                 user_status, user_notes, reestr_lot_id, created_at, updated_at
+          FROM analiz_lots
+          ${whereSql}
+          ORDER BY COALESCE(published_at, created_at) DESC, id DESC
+          LIMIT $${params.length - 1} OFFSET $${params.length}
+        `;
+        const res = await db.pool.query(querySql, params);
+        const normalized = res.rows.map((r) => ({
+          ...r,
+          id: Number(r.id),
+          start_price: r.start_price !== null && r.start_price !== undefined ? Number(r.start_price) : null,
+          reestr_lot_id: r.reestr_lot_id !== null && r.reestr_lot_id !== undefined ? Number(r.reestr_lot_id) : null
+        }));
+        return jsonResponse(normalized);
+      }
+
+      const analizLotPatch = pathname.match(/^\/api\/analiz\/lots\/(\d+)$/);
+      if (analizLotPatch && req.method === "PATCH") {
+        const id = Number(analizLotPatch[1]);
+        const existingRows = await db.sql`SELECT * FROM analiz_lots WHERE id = ${id} LIMIT 1`;
+        if (!existingRows[0]) return errorResponse("Lot topilmadi", 404);
+        const body = await readJson(req);
+        const nextStatus = body.user_status !== undefined ? String(body.user_status) : String(existingRows[0].user_status);
+        const nextNotes = body.user_notes !== undefined ? String(body.user_notes ?? "") : (existingRows[0].user_notes ?? null);
+        const updated = await db.sql`
+          UPDATE analiz_lots SET user_status = ${nextStatus}, user_notes = ${nextNotes}, updated_at = NOW()
+          WHERE id = ${id}
+          RETURNING *
+        `;
+        return jsonResponse(updated[0]);
+      }
+
+      const sendToReestrMatch = pathname.match(/^\/api\/analiz\/lots\/(\d+)\/send-to-reestr$/);
+      if (sendToReestrMatch && req.method === "POST") {
+        const id = Number(sendToReestrMatch[1]);
+        const rows = await db.sql`SELECT * FROM analiz_lots WHERE id = ${id} LIMIT 1`;
+        const lot = rows[0];
+        if (!lot) return errorResponse("Lot topilmadi", 404);
+        if (lot.reestr_lot_id !== null && lot.reestr_lot_id !== undefined) {
+          return jsonResponse(lot);
+        }
+
+        const body = await readJson(req);
+        const lotType = String(body.lot_type || "Тендер").trim() || "Тендер";
+        const trader = String(body.trader || "").trim();
+        const endDateIso = lot.deadline_at ? new Date(String(lot.deadline_at)).toISOString().slice(0, 16) : "";
+        const startAmt = lot.start_price !== null && lot.start_price !== undefined ? Math.round(Number(lot.start_price)) : null;
+        const sourceNote = `${lot.source_name} · #${lot.external_id}`;
+
+        const client = await db.pool.connect();
+        let updatedAnaliz: Record<string, unknown>;
+        try {
+          await client.query("BEGIN");
+          const ins = await client.query(
+            `INSERT INTO lots (
+              company_product, trader, lot_type, lot_url, end_date,
+              starting_amount, proposed_amount, lot_status, result,
+              source_note, source_url
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+            [
+              String(lot.title),
+              trader,
+              lotType,
+              String(lot.url),
+              endDateIso,
+              startAmt,
+              null,
+              "Новый",
+              "",
+              sourceNote,
+              String(lot.url)
+            ]
+          );
+          const reestrId = Number(ins.rows[0].id);
+          const upd = await client.query(
+            `UPDATE analiz_lots SET reestr_lot_id = $1, user_status = 'participating', updated_at = NOW()
+             WHERE id = $2 RETURNING *`,
+            [reestrId, id]
+          );
+          updatedAnaliz = upd.rows[0];
+          await client.query("COMMIT");
+        } catch (err) {
+          await client.query("ROLLBACK");
+          throw err;
+        } finally {
+          client.release();
+        }
+        return jsonResponse(updatedAnaliz);
+      }
+
+      return errorResponse("Endpoint not found", 404);
     }
 
     if (pathname === "/api/lots" && req.method === "GET") {

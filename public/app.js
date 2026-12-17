@@ -1725,6 +1725,8 @@ const sendReestrForm = document.getElementById('send-reestr-form');
 
 let activeTab = 'registry';
 let analizTimer = null;
+let analizSearchDebounce = null;
+let analizAbortController = null;
 let analizLots = [];
 
 function switchTab(tab) {
@@ -1747,17 +1749,21 @@ function switchTab(tab) {
 }
 
 async function loadAnalizData() {
+  if (analizAbortController) analizAbortController.abort();
+  analizAbortController = new AbortController();
+  const { signal } = analizAbortController;
+
   const params = new URLSearchParams();
   if (analizSearch.value.trim()) params.set('q', analizSearch.value.trim());
   if (analizFilterSource.value) params.set('source', analizFilterSource.value);
   if (analizFilterCategory.value) params.set('category', analizFilterCategory.value);
   if (analizFilterStatus.value) params.set('status', analizFilterStatus.value);
-  params.set('limit', '150');
+  params.set('limit', '400');
 
   try {
     const [lotsRes, statsRes] = await Promise.all([
-      apiFetch(`/api/analiz/lots?${params.toString()}`),
-      apiFetch('/api/analiz/stats')
+      apiFetch(`/api/analiz/lots?${params.toString()}`, { signal }),
+      apiFetch('/api/analiz/stats', { signal })
     ]);
     if (!lotsRes.ok) {
       const err = await lotsRes.json().catch(() => ({}));
@@ -1779,6 +1785,7 @@ async function loadAnalizData() {
     analizEmptyDesc.textContent = t('analizEmptyDesc');
     renderAnalizTable();
   } catch (err) {
+    if (err.name === 'AbortError') return;
     if (err.message !== 'Unauthorized') {
       analizEmptyDesc.textContent = err.message;
       renderAnalizTable();
@@ -1940,7 +1947,10 @@ document.getElementById('analiz-sync-btn').addEventListener('click', async () =>
 });
 
 document.getElementById('analiz-filter-form').addEventListener('submit', (e) => e.preventDefault());
-analizSearch.addEventListener('input', loadAnalizData);
+analizSearch.addEventListener('input', () => {
+  clearTimeout(analizSearchDebounce);
+  analizSearchDebounce = setTimeout(loadAnalizData, 250);
+});
 analizFilterSource.addEventListener('change', loadAnalizData);
 analizFilterCategory.addEventListener('change', loadAnalizData);
 analizFilterStatus.addEventListener('change', loadAnalizData);
