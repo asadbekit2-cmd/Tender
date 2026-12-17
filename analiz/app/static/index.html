@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tender Analiz — Shaxsiy Agregator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-10">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h1 class="text-xl font-bold text-white">Tender Analiz</h1>
+        <p class="text-xs text-slate-400">21 ta manbadan yagona lotlar bazasi va tahlil paneli</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="syncStatus" class="text-xs text-slate-400"></span>
+        <button id="syncBtn" onclick="syncAll()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium text-white transition">
+          Hozir yangilash
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-4 gap-6">
+    <!-- Left Sidebar: Sources & Saved Filters -->
+    <aside class="lg:col-span-1 space-y-6">
+      <section class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <h2 class="text-sm font-semibold text-slate-200 mb-3">Saqlangan filtrlar</h2>
+        <form onsubmit="createFilter(event)" class="space-y-2 mb-3">
+          <input id="fltName" required placeholder="Filtr nomi (masalan: IT)" class="w-full px-3 py-1.5 rounded bg-slate-800 border border-slate-700 text-sm" />
+          <input id="fltKeywords" required placeholder="Kalit so'zlar (vergul bilan)" class="w-full px-3 py-1.5 rounded bg-slate-800 border border-slate-700 text-sm" />
+          <button type="submit" class="w-full py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-xs font-medium">Filtr qo'shish</button>
+        </form>
+        <div id="filtersList" class="space-y-2 text-xs"></div>
+      </section>
+
+      <section class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <h2 class="text-sm font-semibold text-slate-200 mb-3">Manbalar (21 ta)</h2>
+        <div id="sourcesList" class="space-y-2 max-h-[520px] overflow-y-auto pr-1 text-xs"></div>
+      </section>
+    </aside>
+
+    <!-- Main Content: Search & Lots -->
+    <section class="lg:col-span-3 space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap gap-3">
+        <input id="searchInput" oninput="debouncedLoadLots()" placeholder="Lot nomi yoki buyurtmachi bo'yicha qidirish..." class="flex-1 min-w-[220px] px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm" />
+        <select id="sourceFilter" onchange="loadLots()" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm">
+          <option value="">Barcha manbalar</option>
+        </select>
+        <select id="statusFilter" onchange="loadLots()" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm">
+          <option value="">Barcha statuslar</option>
+          <option value="new">Yangi</option>
+          <option value="reviewing">Ko'rib chiqilmoqda</option>
+          <option value="participating">Qatnashamiz</option>
+          <option value="won">Yutildi</option>
+          <option value="lost">Yutqazildi</option>
+          <option value="ignored">E'tiborsiz</option>
+        </select>
+      </div>
+
+      <div id="lotsCount" class="text-xs text-slate-400"></div>
+      <div id="lotsContainer" class="space-y-3"></div>
+    </section>
+  </main>
+
+  <script>
+    let searchTimer = null;
+    function debouncedLoadLots() {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(loadLots, 250);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "").replace(/[&<>"']/g, s => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[s]));
+    }
+
+    async function loadSources() {
+      const res = await fetch("/api/sources");
+      const sources = await res.json();
+      const select = document.getElementById("sourceFilter");
+      const current = select.value;
+      select.innerHTML = '<option value="">Barcha manbalar</option>';
+
+      const list = document.getElementById("sourcesList");
+      list.innerHTML = "";
+
+      for (const s of sources) {
+        const opt = document.createElement("option");
+        opt.value = s.key;
+        opt.textContent = `${s.name} (${s.total_lots})`;
+        select.appendChild(opt);
+
+        const badge = s.implemented
+          ? '<span class="px-1.5 py-0.5 rounded bg-emerald-900/60 text-emerald-300 text-[10px]">Faol</span>'
+          : '<span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px]">Rejada</span>';
+
+        const row = document.createElement("div");
+        row.className = "p-2 rounded-lg bg-slate-800/50 border border-slate-800 flex items-start justify-between gap-2";
+        row.innerHTML = `
+          <div class="min-w-0">
+            <a href="${escapeHtml(s.url)}" target="_blank" class="font-medium text-slate-200 hover:text-indigo-400 truncate block">${escapeHtml(s.name)}</a>
+            <div class="text-[11px] text-slate-400 mt-0.5">Lotlar: ${s.total_lots}${s.last_status ? " • " + escapeHtml(s.last_status) : ""}</div>
+          </div>
+          ${badge}
+        `;
+        list.appendChild(row);
+      }
+      select.value = current;
+    }
+
+    async function loadFilters() {
+      const res = await fetch("/api/filters");
+      const filters = await res.json();
+      const el = document.getElementById("filtersList");
+      if (!filters.length) {
+        el.innerHTML = '<p class="text-slate-500">Hozircha saqlangan filtr yo\'q.</p>';
+        return;
+      }
+      el.innerHTML = filters.map(f => `
+        <div class="p-2 rounded bg-slate-800/60 flex items-center justify-between gap-2">
+          <button onclick="applyFilter('${escapeHtml(f.keywords)}')" class="text-left hover:text-indigo-400 truncate">
+            <span class="font-medium">${escapeHtml(f.name)}</span>
+            <span class="text-slate-400 block truncate">${escapeHtml(f.keywords)}</span>
+          </button>
+          <button onclick="deleteFilter(${f.id})" class="text-rose-400 hover:text-rose-300 px-1">✕</button>
+        </div>
+      `).join("");
+    }
+
+    function applyFilter(keywords) {
+      const firstKw = keywords.split(",")[0].trim();
+      document.getElementById("searchInput").value = firstKw;
+      loadLots();
+    }
+
+    async function createFilter(e) {
+      e.preventDefault();
+      const name = document.getElementById("fltName").value.trim();
+      const keywords = document.getElementById("fltKeywords").value.trim();
+      await fetch("/api/filters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, keywords, notify_telegram: true })
+      });
+      document.getElementById("fltName").value = "";
+      document.getElementById("fltKeywords").value = "";
+      loadFilters();
+    }
+
+    async function deleteFilter(id) {
+      await fetch(`/api/filters/${id}`, { method: "DELETE" });
+      loadFilters();
+    }
+
+    async function loadLots() {
+      const q = document.getElementById("searchInput").value.trim();
+      const source = document.getElementById("sourceFilter").value;
+      const status = document.getElementById("statusFilter").value;
+      const params = new URLSearchParams();
+      if (q) params.set("q", q);
+      if (source) params.set("source", source);
+      if (status) params.set("status", status);
+
+      const res = await fetch(`/api/lots?${params.toString()}`);
+      const lots = await res.json();
+      document.getElementById("lotsCount").textContent = `Topilgan lotlar: ${lots.length} ta`;
+
+      const container = document.getElementById("lotsContainer");
+      if (!lots.length) {
+        container.innerHTML = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-8 text-center text-slate-400 text-sm">Lotlar topilmadi. Yuqoridagi "Hozir yangilash" tugmasini bosing.</div>';
+        return;
+      }
+
+      container.innerHTML = lots.map(lot => `
+        <article class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="space-y-1 flex-1 min-w-[240px]">
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <span class="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800/60">${escapeHtml(lot.source_name)}</span>
+                <span class="text-slate-400">#${escapeHtml(lot.external_id)}</span>
+                ${lot.published_at ? `<span class="text-slate-500">Nashr: ${lot.published_at.slice(0, 10)}</span>` : ""}
+                ${lot.deadline_at ? `<span class="text-amber-400">Muddat: ${lot.deadline_at.slice(0, 10)}</span>` : ""}
+              </div>
+              <a href="${escapeHtml(lot.url)}" target="_blank" class="block text-base font-semibold text-white hover:text-indigo-400">
+                ${escapeHtml(lot.title)}
+              </a>
+              ${lot.customer ? `<div class="text-xs text-slate-400">Buyurtmachi: ${escapeHtml(lot.customer)}</div>` : ""}
+            </div>
+            <select onchange="updateLot(${lot.id}, this.value, null)" class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs">
+              <option value="new" ${lot.user_status === "new" ? "selected" : ""}>Yangi</option>
+              <option value="reviewing" ${lot.user_status === "reviewing" ? "selected" : ""}>Ko'rib chiqilmoqda</option>
+              <option value="participating" ${lot.user_status === "participating" ? "selected" : ""}>Qatnashamiz</option>
+              <option value="won" ${lot.user_status === "won" ? "selected" : ""}>Yutildi</option>
+              <option value="lost" ${lot.user_status === "lost" ? "selected" : ""}>Yutqazildi</option>
+              <option value="ignored" ${lot.user_status === "ignored" ? "selected" : ""}>E'tiborsiz</option>
+            </select>
+          </div>
+          <div class="flex flex-wrap gap-2 items-center">
+            <input id="note-${lot.id}" value="${escapeHtml(lot.user_notes || "")}" placeholder="Shaxsiy izoh / tahlil yozing..." class="flex-1 min-w-[200px] px-3 py-1.5 rounded bg-slate-800/70 border border-slate-800 text-xs" />
+            <button onclick="updateLot(${lot.id}, null, document.getElementById('note-${lot.id}').value)" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-xs">Saqlash</button>
+            ${lot.reestr_lot_id
+              ? `<span class="px-3 py-1.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/60 text-xs font-medium">Reestrda #${lot.reestr_lot_id} ✓</span>`
+              : `<button id="reestr-btn-${lot.id}" onclick="sendToReestr(${lot.id})" class="px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium">Reestrga qo'shish</button>`
+            }
+          </div>
+        </article>
+      `).join("");
+    }
+
+    async function updateLot(id, status, notes) {
+      const body = {};
+      if (status !== null) body.user_status = status;
+      if (notes !== null) body.user_notes = notes;
+      await fetch(`/api/lots/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+    }
+
+    async function sendToReestr(id) {
+      const btn = document.getElementById(`reestr-btn-${id}`);
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Yuborilmoqda...";
+      }
+      try {
+        const res = await fetch(`/api/lots/${id}/send-to-reestr`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ lot_type: "Тендер", trader: "" })
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          alert("Xatolik: " + (err.detail || res.statusText));
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "Reestrga qo'shish";
+          }
+          return;
+        }
+        await loadLots();
+      } catch (e) {
+        alert("Reestr serveriga ulanib bo'lmadi");
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "Reestrga qo'shish";
+        }
+      }
+    }
+
+    async function syncAll() {
+      const btn = document.getElementById("syncBtn");
+      const status = document.getElementById("syncStatus");
+      btn.disabled = true;
+      btn.textContent = "Yuklanmoqda...";
+      status.textContent = "";
+      try {
+        const res = await fetch("/api/sync", { method: "POST" });
+        const data = await res.json();
+        const totalNew = data.reduce((acc, r) => acc + (r.new_count || 0), 0);
+        status.textContent = `Yangi lotlar: ${totalNew} ta`;
+        await Promise.all([loadSources(), loadLots()]);
+      } catch (err) {
+        status.textContent = "Xatolik yuz berdi";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Hozir yangilash";
+      }
+    }
+
+    loadSources();
+    loadFilters();
+    loadLots();
+  </script>
+</body>
+</html>

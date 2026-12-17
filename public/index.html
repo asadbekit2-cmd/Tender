@@ -108,11 +108,8 @@
         </div>
 
         <nav class="platform-nav" aria-label="Platforma bo‘limlari">
-          <a href="#registry" class="nav-pill is-active" aria-current="page" data-i18n="navRegistry">Lotlar reestri</a>
-          <span class="nav-pill is-soon" title="Keyingi bosqichda qo‘shiladi">
-            <span data-i18n="navAnalytics">Analitika</span>
-            <span class="soon-tag" data-i18n="soon">Tez kunda</span>
-          </span>
+          <button type="button" id="nav-registry-btn" class="nav-pill is-active" aria-current="page" data-i18n="navRegistry">Lotlar reestri</button>
+          <button type="button" id="nav-analiz-btn" class="nav-pill" data-i18n="navAnaliz">Lotlar tahlili</button>
         </nav>
 
         <div class="topbar-actions">
@@ -155,7 +152,8 @@
       </div>
     </header>
 
-    <main class="page-main" id="registry">
+    <main>
+      <section class="page-main" id="registry">
       <div class="page-header">
         <div>
           <h1 class="page-title" data-i18n="pageTitle">Tender va auksion lotlari reestri</h1>
@@ -222,6 +220,7 @@
                 <label for="filter-status" class="visually-hidden" data-i18n="colStatus">Holat</label>
                 <select id="filter-status" name="lot_status">
                   <option value="" data-i18n="allStatuses">Barcha holatlar</option>
+                  <option value="Новый">Новый</option>
                   <option value="Подали">Подали</option>
                   <option value="Подготовка">Подготовка</option>
                   <option value="Не подано">Не подано</option>
@@ -352,6 +351,118 @@
           <p class="empty-desc" data-i18n="emptyDesc">Filtrlarni tozalang yoki yangi lot qo‘shing.</p>
         </div>
       </section>
+    </section>
+
+    <!-- Lotlar tahlili (Tender Analiz) View -->
+    <section class="page-main" id="analiz-view" hidden>
+      <div class="page-header">
+        <div>
+          <h1 class="page-title" data-i18n="analizTitle">Lotlar tahlili (Avto-yig‘ish)</h1>
+          <p class="page-subtitle" data-i18n="analizSubtitle">xarid.uzex.uz, xt-xarid.uz va boshqa portallardan har 15 daqiqada yig‘iladigan yangi lotlar.</p>
+        </div>
+        <div class="analiz-sync-bar">
+          <span class="analiz-last-sync" id="analiz-last-sync"></span>
+          <button type="button" class="btn btn-primary" id="analiz-sync-btn" data-i18n="analizSyncBtn">Hozir yangilash</button>
+        </div>
+      </div>
+
+      <section class="kpi-grid" aria-label="Tahlil ko‘rsatkichlari">
+        <article class="kpi-card">
+          <span class="kpi-label" data-i18n="analizKpiTotal">Jami yig‘ilgan</span>
+          <strong class="kpi-value" id="analiz-kpi-total">0</strong>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label" data-i18n="analizKpiNew">Yangi</span>
+          <strong class="kpi-value" id="analiz-kpi-new">0</strong>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label" data-i18n="analizKpiReview">Ko‘rib chiqilmoqda</span>
+          <strong class="kpi-value" id="analiz-kpi-review">0</strong>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label" data-i18n="analizKpiSent">Reestrga o‘tkazilgan</span>
+          <strong class="kpi-value kpi-value-win" id="analiz-kpi-sent">0</strong>
+        </article>
+      </section>
+
+      <section class="registry-card" aria-labelledby="analiz-caption">
+        <search class="toolbar">
+          <form class="filter-bar" id="analiz-filter-form">
+            <div class="filter-search">
+              <label for="analiz-search" class="visually-hidden" data-i18n="searchLabel">Qidirish</label>
+              <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input
+                type="search"
+                id="analiz-search"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+                data-i18n-placeholder="analizSearchPlaceholder"
+                placeholder="Lot nomi yoki buyurtmachi bo‘yicha qidirish..."
+              >
+            </div>
+
+            <div class="filter-controls">
+              <div class="filter-field">
+                <select id="analiz-filter-source" aria-label="Manba">
+                  <option value="" data-i18n="analizAllSources">Barcha manbalar</option>
+                  <option value="uzex">xarid.uzex.uz</option>
+                  <option value="xt_xarid">xt-xarid.uz</option>
+                  <option value="uzairports">Uzbekistan Airports</option>
+                  <option value="mobiuz">Mobiuz</option>
+                </select>
+              </div>
+              <div class="filter-field">
+                <select id="analiz-filter-category" aria-label="Bo‘lim">
+                  <option value="" data-i18n="allTypes">Barcha turlar</option>
+                  <option value="Тендер">Тендер</option>
+                  <option value="Отбор">Отбор</option>
+                  <option value="Аукцион">Аукцион</option>
+                  <option value="Elektron do‘kon">Elektron do‘kon</option>
+                </select>
+              </div>
+              <div class="filter-field">
+                <select id="analiz-filter-status" aria-label="Holat">
+                  <option value="" data-i18n="allStatuses">Barcha holatlar</option>
+                  <option value="new">new</option>
+                  <option value="reviewing">reviewing</option>
+                  <option value="participating">participating</option>
+                  <option value="ignored">ignored</option>
+                  <option value="won">won</option>
+                  <option value="lost">lost</option>
+                </select>
+              </div>
+            </div>
+          </form>
+        </search>
+
+        <div tabindex="0" role="region" aria-labelledby="analiz-caption" class="table-wrapper">
+          <table id="analiz-table">
+            <caption id="analiz-caption" class="visually-hidden">Lotlar tahlili jadvali</caption>
+            <thead>
+              <tr>
+                <th scope="col" data-i18n="analizColSource">Manba / ID</th>
+                <th scope="col" data-i18n="analizColTitle">Lot nomi va buyurtmachi</th>
+                <th scope="col" data-i18n="colType">Bo‘lim</th>
+                <th scope="col" class="col-amount" data-i18n="colStartSum">Boshlang‘ich summa</th>
+                <th scope="col" data-i18n="analizColDates">Sana / Muddat</th>
+                <th scope="col" data-i18n="analizColStatus">Holat va izoh</th>
+                <th scope="col" data-i18n="colActions">Amal</th>
+              </tr>
+            </thead>
+            <tbody id="analiz-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="empty-state" id="analiz-empty" hidden>
+          <p class="empty-title" data-i18n="analizEmptyTitle">Hozircha lotlar topilmadi</p>
+          <p class="empty-desc" id="analiz-empty-desc" data-i18n="analizEmptyDesc">Yangi lotlarni yuklash uchun "Hozir yangilash" tugmasini bosing.</p>
+        </div>
+      </section>
+    </section>
     </main>
   </div>
 
@@ -418,6 +529,7 @@
             <label for="f-status" data-i18n="colStatus">Lot holati</label>
             <select id="f-status" name="lot_status">
               <option value="">— Tanlanmagan —</option>
+              <option value="Новый">Новый</option>
               <option value="Подали">Подали</option>
               <option value="Подготовка">Подготовка</option>
               <option value="Не подано">Не подано</option>
@@ -607,6 +719,41 @@
           </form>
         </section>
       </div>
+    </div>
+  </dialog>
+
+  <!-- Send Analyzed Lot to Reestr Modal -->
+  <dialog id="send-reestr-dialog" aria-labelledby="send-reestr-title" closedby="any">
+    <div class="modal-shell modal-shell-sm">
+      <div class="modal-header">
+        <h1 id="send-reestr-title" class="modal-title" data-i18n="sendReestrTitle">Reestrga qo‘shish</h1>
+        <button type="button" class="icon-btn" id="send-reestr-close" aria-label="Yopish">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <p class="modal-subtitle" id="send-reestr-lot-name"></p>
+      <form id="send-reestr-form" class="form-grid" style="margin-top:0.85rem;">
+        <input type="hidden" id="send-reestr-analiz-id">
+        <div class="field field-span-2">
+          <label for="send-reestr-type" data-i18n="colType">Tender / Tanlov</label>
+          <select id="send-reestr-type">
+            <option value="Тендер">Тендер</option>
+            <option value="Отбор">Отбор</option>
+            <option value="Аукцион">Аукцион</option>
+          </select>
+        </div>
+        <div class="field field-span-2">
+          <label for="send-reestr-trader" data-i18n="colTrader">Treyder / Ism - Tel</label>
+          <input type="text" id="send-reestr-trader" placeholder="Masalan: Дима / Иванов Олег">
+        </div>
+        <div class="modal-footer field-span-2" style="width:100%;">
+          <button type="button" class="btn btn-secondary" id="send-reestr-cancel" data-i18n="btnCancel">Bekor qilish</button>
+          <button type="submit" class="btn btn-primary" id="send-reestr-submit" data-i18n="sendReestrConfirm">Reestrga o‘tkazish</button>
+        </div>
+      </form>
     </div>
   </dialog>
 

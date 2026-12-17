@@ -1,7 +1,9 @@
 import http from 'node:http';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   listLots,
@@ -26,6 +28,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
+const ANALIZ_API_URL = (process.env.ANALIZ_API_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
 
 const AUTH_USERNAME = process.env.AUTH_USERNAME || 'Tender';
 const DEFAULT_PASSWORD_SHA256 = '5de7545b72060ba72e6c142e437585359fa7771b9b45318d68487de1edebc7eb';
@@ -514,6 +517,32 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    /* Proxy /api/analiz/* to Tender Analiz FastAPI service */
+    if (pathname.startsWith('/api/analiz/')) {
+      const subPath = pathname.slice('/api/analiz'.length);
+      const targetUrl = `${ANALIZ_API_URL}/api${subPath}${url.search}`;
+      const fetchOpts = {
+        method: req.method,
+        headers: { 'Content-Type': 'application/json' }
+      };
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        const body = await readJsonBody(req);
+        fetchOpts.body = JSON.stringify(body);
+      }
+      try {
+        const upstream = await fetch(targetUrl, fetchOpts);
+        const text = await upstream.text();
+        res.writeHead(upstream.status, {
+          'Content-Type': upstream.headers.get('content-type') || 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store'
+        });
+        res.end(text);
+      } catch (err) {
+        sendError(res, 502, `Tender Analiz serveriga ulanib bo‘lmadi (${ANALIZ_API_URL}): ${err.message}`);
+      }
+      return;
+    }
+
     if (pathname === '/api/lots' && req.method === 'GET') {
       sendJson(res, 200, { lots: listLots() });
       return;
@@ -676,6 +705,53 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+let analizProc = null;
+
+async function ensureAnalizBackend() {
+  if (process.env.ANALIZ_AUTO_START === 'false' || process.env.ANALIZ_API_URL) return;
+  const analizDir = path.join(__dirname, 'analiz');
+  const pythonBin = path.join(analizDir, '.venv', 'bin', 'python');
+  if (!fsSync.existsSync(pythonBin)) return;
+
+  try {
+    const probe = await fetch(`${ANALIZ_API_URL}/api/stats`, { signal: AbortSignal.timeout(1200) });
+    if (probe.ok) return;
+  } catch {
+    // Not running yet, spawn it below
+  }
+
+  analizProc = spawn(
+    pythonBin,
+    ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', '8000'],
+    { cwd: analizDir, stdio: 'inherit' }
+  );
+  analizProc.on('exit', (code) => {
+    if (code !== null && code !== 0) {
+      console.error(`Tender Analiz backend exited with code ${code}`);
+    }
+    analizProc = null;
+  });
+  console.log('Tender Analiz backend starting at http://127.0.0.1:8000');
+}
+
+function stopChildren() {
+  if (analizProc && !analizProc.killed) {
+    analizProc.kill('SIGTERM');
+    analizProc = null;
+  }
+}
+
+process.on('SIGINT', () => {
+  stopChildren();
+  process.exit(0);
+});
+process.on('SIGTERM', () => {
+  stopChildren();
+  process.exit(0);
+});
+process.on('exit', stopChildren);
+
 server.listen(PORT, HOST, () => {
   console.log(`TenderReestr server running at http://${HOST}:${PORT} (DB: ${DB_PATH})`);
+  ensureAnalizBackend();
 });

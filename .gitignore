@@ -5,3 +5,8 @@ data/
 node_modules/
 .netlify/
 .env
+analiz/.venv/
+analiz/.env
+analiz/*.db*
+analiz/**/__pycache__/
+analiz/.pytest_cache/

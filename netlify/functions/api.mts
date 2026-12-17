@@ -504,6 +504,37 @@ export default async (req: Request, context: Context) => {
       return errorResponse("Avtorizatsiya talab qilinadi", 401);
     }
 
+    /* Proxy /api/analiz/* to Tender Analiz backend if configured */
+    if (pathname.startsWith("/api/analiz/")) {
+      const analizBase = (Netlify.env.get("ANALIZ_API_URL") || "").replace(/\/+$/, "");
+      if (!analizBase) {
+        return errorResponse("ANALIZ_API_URL sozlanmagan", 503);
+      }
+      const subPath = pathname.slice("/api/analiz".length);
+      const targetUrl = `${analizBase}/api${subPath}${url.search}`;
+      const fetchOpts: RequestInit = {
+        method: req.method,
+        headers: { "Content-Type": "application/json" }
+      };
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        fetchOpts.body = await req.text();
+      }
+      try {
+        const upstream = await fetch(targetUrl, fetchOpts);
+        const text = await upstream.text();
+        return new Response(text, {
+          status: upstream.status,
+          headers: {
+            "Content-Type": upstream.headers.get("content-type") || "application/json; charset=utf-8",
+            "Cache-Control": "no-store"
+          }
+        });
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Upstream error";
+        return errorResponse(`Tender Analiz serveriga ulanib bo‘lmadi: ${msg}`, 502);
+      }
+    }
+
     if (pathname === "/api/lots" && req.method === "GET") {
       const rows = await db.sql`SELECT * FROM lots ORDER BY id DESC`;
       return jsonResponse({ lots: await enrichLotsWithProposals(rows) });

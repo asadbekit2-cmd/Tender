@@ -115,7 +115,31 @@ const I18N = {
     kpMarginStarting: 'Boshlang‘ich summa',
     kpMarginCost: 'Tanlangan KP',
     kpMarginProfit: 'Marja / Foyda',
-    kpMarginNeedRate: 'Marjani hisoblash uchun valyuta kursini kiriting'
+    kpMarginNeedRate: 'Marjani hisoblash uchun valyuta kursini kiriting',
+    navAnaliz: 'Lotlar tahlili',
+    analizTitle: 'Lotlar tahlili (Avto-yig‘ish)',
+    analizSubtitle: 'xarid.uzex.uz, xt-xarid.uz va boshqa portallardan har 15 daqiqada yig‘iladigan yangi lotlar.',
+    analizSyncBtn: 'Hozir yangilash',
+    analizKpiTotal: 'Jami yig‘ilgan',
+    analizKpiNew: 'Yangi',
+    analizKpiReview: 'Ko‘rib chiqilmoqda',
+    analizKpiSent: 'Reestrga o‘tkazilgan',
+    analizSearchPlaceholder: 'Lot nomi yoki buyurtmachi bo‘yicha qidirish...',
+    analizAllSources: 'Barcha manbalar',
+    analizColSource: 'Manba / ID',
+    analizColTitle: 'Lot nomi va buyurtmachi',
+    analizColDates: 'Sana / Muddat',
+    analizColStatus: 'Holat va izoh',
+    analizEmptyTitle: 'Hozircha lotlar topilmadi',
+    analizEmptyDesc: 'Yangi lotlarni yuklash uchun "Hozir yangilash" tugmasini bosing.',
+    sendReestrTitle: 'Reestrga qo‘shish',
+    sendReestrConfirm: 'Reestrga o‘tkazish',
+    analizSendBtn: 'Reestrga qo‘shish',
+    analizSentBadge: (id) => `Reestrda #${id} ✓`,
+    analizLastSync: (t) => `Oxirgi yangilanish: ${t}`,
+    analizSyncOk: 'Yangi lotlar tekshirildi',
+    analizSentOk: 'Lot Reestrga qo‘shildi',
+    analizNotePlaceholder: 'Izoh yozing...'
   },
   ru: {
     authSubbrand: 'Онлайн-платформа реестра',
@@ -233,11 +257,35 @@ const I18N = {
     kpMarginStarting: 'Стартовая сумма',
     kpMarginCost: 'Выбранное КП',
     kpMarginProfit: 'Маржа / Прибыль',
-    kpMarginNeedRate: 'Укажите курс валюты для расчёта маржи'
+    kpMarginNeedRate: 'Укажите курс валюты для расчёта маржи',
+    navAnaliz: 'Анализ лотов',
+    analizTitle: 'Анализ лотов (Авто-сбор)',
+    analizSubtitle: 'Новые лоты с xarid.uzex.uz, xt-xarid.uz и других порталов каждые 15 минут.',
+    analizSyncBtn: 'Обновить сейчас',
+    analizKpiTotal: 'Всего собрано',
+    analizKpiNew: 'Новые',
+    analizKpiReview: 'На рассмотрении',
+    analizKpiSent: 'В реестре',
+    analizSearchPlaceholder: 'Поиск по названию лота или заказчику...',
+    analizAllSources: 'Все источники',
+    analizColSource: 'Источник / ID',
+    analizColTitle: 'Название лота и заказчик',
+    analizColDates: 'Дата / Срок',
+    analizColStatus: 'Статус и примечание',
+    analizEmptyTitle: 'Лоты не найдены',
+    analizEmptyDesc: 'Нажмите "Обновить сейчас" для загрузки новых лотов.',
+    sendReestrTitle: 'Добавить в реестр',
+    sendReestrConfirm: 'Отправить в реестр',
+    analizSendBtn: 'В реестр',
+    analizSentBadge: (id) => `В реестре #${id} ✓`,
+    analizLastSync: (t) => `Обновлено: ${t}`,
+    analizSyncOk: 'Синхронизация завершена',
+    analizSentOk: 'Лот добавлен в реестр',
+    analizNotePlaceholder: 'Примечание...'
   }
 };
 
-const LOT_STATUS_OPTIONS = ['', 'Подали', 'Подготовка', 'Не подано', 'Отменен'];
+const LOT_STATUS_OPTIONS = ['', 'Новый', 'Подали', 'Подготовка', 'Не подано', 'Отменен'];
 const RESULT_OPTIONS = ['', 'Выигрыш', 'Ожидаем протокол', 'Торг не состоялся', 'Перевыставили', 'Проигрыш'];
 
 let currentLang = localStorage.getItem('tender_lang') === 'ru' ? 'ru' : 'uz';
@@ -1656,6 +1704,272 @@ kpForm.addEventListener('submit', async (e) => {
     showToast(t('kpSavedToast'));
   } finally {
     saveBtn.disabled = false;
+  }
+});
+
+/* Lotlar tahlili (Tender Analiz) View & Auto-Refresh */
+const registryView = document.getElementById('registry');
+const analizView = document.getElementById('analiz-view');
+const navRegistryBtn = document.getElementById('nav-registry-btn');
+const navAnalizBtn = document.getElementById('nav-analiz-btn');
+const analizTbody = document.getElementById('analiz-tbody');
+const analizEmpty = document.getElementById('analiz-empty');
+const analizEmptyDesc = document.getElementById('analiz-empty-desc');
+const analizLastSyncEl = document.getElementById('analiz-last-sync');
+const analizSearch = document.getElementById('analiz-search');
+const analizFilterSource = document.getElementById('analiz-filter-source');
+const analizFilterCategory = document.getElementById('analiz-filter-category');
+const analizFilterStatus = document.getElementById('analiz-filter-status');
+const sendReestrDialog = document.getElementById('send-reestr-dialog');
+const sendReestrForm = document.getElementById('send-reestr-form');
+
+let activeTab = 'registry';
+let analizTimer = null;
+let analizLots = [];
+
+function switchTab(tab) {
+  activeTab = tab;
+  const isAnaliz = tab === 'analiz';
+  registryView.hidden = isAnaliz;
+  analizView.hidden = !isAnaliz;
+  navRegistryBtn.classList.toggle('is-active', !isAnaliz);
+  navAnalizBtn.classList.toggle('is-active', isAnaliz);
+  navRegistryBtn.setAttribute('aria-current', !isAnaliz ? 'page' : 'false');
+  navAnalizBtn.setAttribute('aria-current', isAnaliz ? 'page' : 'false');
+
+  clearInterval(analizTimer);
+  if (isAnaliz) {
+    loadAnalizData();
+    analizTimer = setInterval(loadAnalizData, 45000);
+  } else {
+    fetchLots().catch(() => {});
+  }
+}
+
+async function loadAnalizData() {
+  const params = new URLSearchParams();
+  if (analizSearch.value.trim()) params.set('q', analizSearch.value.trim());
+  if (analizFilterSource.value) params.set('source', analizFilterSource.value);
+  if (analizFilterCategory.value) params.set('category', analizFilterCategory.value);
+  if (analizFilterStatus.value) params.set('status', analizFilterStatus.value);
+  params.set('limit', '150');
+
+  try {
+    const [lotsRes, statsRes] = await Promise.all([
+      apiFetch(`/api/analiz/lots?${params.toString()}`),
+      apiFetch('/api/analiz/stats')
+    ]);
+    if (!lotsRes.ok) {
+      const err = await lotsRes.json().catch(() => ({}));
+      analizEmptyDesc.textContent = err.error || 'Tender Analiz serveri ulanmagan';
+      analizLots = [];
+      renderAnalizTable();
+      return;
+    }
+    analizLots = await lotsRes.json();
+    if (statsRes.ok) {
+      const stats = await statsRes.json();
+      document.getElementById('analiz-kpi-total').textContent = numFmt.format(stats.total_lots || 0);
+      document.getElementById('analiz-kpi-new').textContent = numFmt.format(stats.new_lots || 0);
+      document.getElementById('analiz-kpi-review').textContent = numFmt.format(stats.reviewing_lots || 0);
+      document.getElementById('analiz-kpi-sent').textContent = numFmt.format(stats.sent_to_reestr || 0);
+    }
+    const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    analizLastSyncEl.textContent = t('analizLastSync', nowStr);
+    analizEmptyDesc.textContent = t('analizEmptyDesc');
+    renderAnalizTable();
+  } catch (err) {
+    if (err.message !== 'Unauthorized') {
+      analizEmptyDesc.textContent = err.message;
+      renderAnalizTable();
+    }
+  }
+}
+
+function renderAnalizTable() {
+  analizTbody.replaceChildren();
+  if (!analizLots || analizLots.length === 0) {
+    analizEmpty.hidden = false;
+    return;
+  }
+  analizEmpty.hidden = true;
+
+  const frag = document.createDocumentFragment();
+  for (const item of analizLots) {
+    const tr = document.createElement('tr');
+
+    // Source / external_id
+    const tdSrc = document.createElement('td');
+    tdSrc.dataset.label = t('analizColSource');
+    const srcName = document.createElement('div');
+    srcName.style.fontWeight = '600';
+    srcName.textContent = item.source_name || item.source_key;
+    const extLink = document.createElement('a');
+    extLink.className = 'lot-link-pill';
+    extLink.style.marginTop = '0.2rem';
+    extLink.href = item.url;
+    extLink.target = '_blank';
+    extLink.rel = 'noopener noreferrer';
+    extLink.textContent = `#${String(item.external_id).slice(0, 14)}`;
+    tdSrc.append(srcName, extLink);
+    tr.append(tdSrc);
+
+    // Title & customer
+    const tdTitle = document.createElement('td');
+    tdTitle.dataset.label = t('analizColTitle');
+    const titleEl = document.createElement('div');
+    titleEl.style.fontWeight = '600';
+    titleEl.textContent = item.title;
+    tdTitle.append(titleEl);
+    if (item.customer) {
+      const custEl = document.createElement('div');
+      custEl.className = 'product-note';
+      custEl.textContent = item.customer;
+      tdTitle.append(custEl);
+    }
+    tr.append(tdTitle);
+
+    // Category
+    const tdCat = document.createElement('td');
+    tdCat.dataset.label = t('colType');
+    const badge = document.createElement('span');
+    badge.className = 'type-badge';
+    badge.dataset.kind = item.category || '';
+    badge.textContent = item.category || '—';
+    tdCat.append(badge);
+    tr.append(tdCat);
+
+    // Start price
+    const tdPrice = document.createElement('td');
+    tdPrice.className = 'cell-amount';
+    tdPrice.dataset.label = t('colStartSum');
+    tdPrice.textContent = item.start_price !== null && item.start_price !== undefined
+      ? `${numFmt.format(Math.round(item.start_price))} ${item.currency || 'UZS'}`
+      : '—';
+    tr.append(tdPrice);
+
+    // Dates
+    const tdDates = document.createElement('td');
+    tdDates.dataset.label = t('analizColDates');
+    const pubText = item.published_at ? formatDateDisplay(item.published_at) : '—';
+    const dlText = item.deadline_at ? formatDateDisplay(item.deadline_at) : '—';
+    tdDates.innerHTML = `<div class="deadline-wrap"><span class="deadline-date">${dlText !== '—' ? dlText : pubText}</span><span class="product-note">${pubText}</span></div>`;
+    tr.append(tdDates);
+
+    // Status + notes
+    const tdStatus = document.createElement('td');
+    tdStatus.dataset.label = t('analizColStatus');
+    const statusSel = makeInlineSelect(
+      ['new', 'reviewing', 'participating', 'won', 'lost', 'ignored'],
+      item.user_status || 'new',
+      'status-select',
+      `${item.title} status`,
+      async (nextVal) => {
+        await apiFetch(`/api/analiz/lots/${item.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_status: nextVal })
+        });
+        showToast(t('savedToast'));
+      }
+    );
+    const noteInput = document.createElement('input');
+    noteInput.type = 'text';
+    noteInput.className = 'analiz-note-input';
+    noteInput.value = item.user_notes || '';
+    noteInput.placeholder = t('analizNotePlaceholder');
+    noteInput.addEventListener('change', async () => {
+      await apiFetch(`/api/analiz/lots/${item.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_notes: noteInput.value })
+      });
+      showToast(t('savedToast'));
+    });
+    tdStatus.append(statusSel, noteInput);
+    tr.append(tdStatus);
+
+    // Action: Send to Reestr
+    const tdAct = document.createElement('td');
+    tdAct.dataset.label = t('colActions');
+    if (item.reestr_lot_id) {
+      const sentBadge = document.createElement('span');
+      sentBadge.className = 'analiz-sent-badge';
+      sentBadge.textContent = t('analizSentBadge', item.reestr_lot_id);
+      tdAct.append(sentBadge);
+    } else {
+      const sendBtn = document.createElement('button');
+      sendBtn.type = 'button';
+      sendBtn.className = 'btn btn-primary btn-sm';
+      sendBtn.textContent = t('analizSendBtn');
+      sendBtn.addEventListener('click', () => {
+        document.getElementById('send-reestr-analiz-id').value = String(item.id);
+        document.getElementById('send-reestr-lot-name').textContent = item.title;
+        const typeSel = document.getElementById('send-reestr-type');
+        typeSel.value = ['Тендер', 'Отбор', 'Аукцион'].includes(item.category) ? item.category : 'Тендер';
+        document.getElementById('send-reestr-trader').value = '';
+        sendReestrDialog.showModal();
+      });
+      tdAct.append(sendBtn);
+    }
+    tr.append(tdAct);
+
+    frag.append(tr);
+  }
+  analizTbody.append(frag);
+}
+
+navRegistryBtn.addEventListener('click', () => switchTab('registry'));
+navAnalizBtn.addEventListener('click', () => switchTab('analiz'));
+
+document.getElementById('analiz-sync-btn').addEventListener('click', async () => {
+  const btn = document.getElementById('analiz-sync-btn');
+  btn.disabled = true;
+  try {
+    const res = await apiFetch('/api/analiz/sync', { method: 'POST' });
+    if (res.ok) {
+      showToast(t('analizSyncOk'));
+      await loadAnalizData();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      showToast(err.error || 'Sync xatosi');
+    }
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById('analiz-filter-form').addEventListener('submit', (e) => e.preventDefault());
+analizSearch.addEventListener('input', loadAnalizData);
+analizFilterSource.addEventListener('change', loadAnalizData);
+analizFilterCategory.addEventListener('change', loadAnalizData);
+analizFilterStatus.addEventListener('change', loadAnalizData);
+
+document.getElementById('send-reestr-close').addEventListener('click', () => sendReestrDialog.close());
+document.getElementById('send-reestr-cancel').addEventListener('click', () => sendReestrDialog.close());
+sendReestrForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('send-reestr-analiz-id').value;
+  const lotType = document.getElementById('send-reestr-type').value;
+  const trader = document.getElementById('send-reestr-trader').value.trim();
+  const btn = document.getElementById('send-reestr-submit');
+  btn.disabled = true;
+  try {
+    const res = await apiFetch(`/api/analiz/lots/${id}/send-to-reestr`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lot_type: lotType, trader })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.detail || data.error || 'Xatolik');
+      return;
+    }
+    sendReestrDialog.close();
+    showToast(t('analizSentOk'));
+    await loadAnalizData();
+  } finally {
+    btn.disabled = false;
   }
 });
 
