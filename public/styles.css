@@ -1118,6 +1118,290 @@ dialog::backdrop {
   font-size: 0.92rem;
 }
 
+/* Commercial Proposals (KP) column & modal */
+.kp-cell-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  min-inline-size: 135px;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.kp-cell-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.kp-cell-btn.has-selected {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+}
+
+.kp-cell-btn.has-selected:hover {
+  background: #d1fae5;
+}
+
+.kp-cell-top {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.kp-cell-btn.has-selected .kp-cell-top {
+  color: #047857;
+}
+
+.kp-cell-sub {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+dialog.dialog-wide {
+  max-inline-size: min(96vw, 960px);
+}
+
+.modal-subtitle {
+  margin: 0.2rem 0 0;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+}
+
+.kp-margin-banner {
+  margin-block-end: 1rem;
+  padding: 0.7rem 0.95rem;
+  border-radius: var(--radius-md);
+  border: 1px solid #a7f3d0;
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: 0.88rem;
+  font-weight: 600;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.kp-margin-banner.is-negative {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.kp-layout {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.kp-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-end: 0.75rem;
+}
+
+.kp-section-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+}
+
+.kp-count-pill {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 1.6rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.kp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  max-block-size: 54vh;
+  overflow-y: auto;
+  padding-inline-end: 0.2rem;
+}
+
+.kp-empty {
+  margin: 0;
+  padding: 1.5rem 1rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.kp-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.8rem 0.9rem;
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.kp-card.is-selected {
+  border-color: #34d399;
+  background: #f0fdf4;
+}
+
+.kp-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.kp-supplier {
+  font-weight: 700;
+  font-size: 0.94rem;
+  color: var(--text-primary);
+}
+
+.kp-contact {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.kp-price-box {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.kp-price-main {
+  display: block;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+}
+
+.kp-price-uzs {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.kp-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.kp-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.kp-badge-selected {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.kp-badge-cheapest {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.kp-terms {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.kp-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-block-start: 0.2rem;
+}
+
+.btn-sm {
+  min-block-size: 1.9rem;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.78rem;
+}
+
+.kp-form-section {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.95rem 1rem;
+  background: var(--bg-surface);
+}
+
+.price-currency-group {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.4rem;
+}
+
+.price-currency-group select {
+  inline-size: 5.5rem;
+}
+
+.field-hint {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.checkbox-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.checkbox-inline input[type="checkbox"] {
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  min-block-size: auto;
+  accent-color: var(--accent);
+}
+
+.kp-current-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.55rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+}
+
 .toast {
   position: fixed;
   inset-block-end: 1.25rem;
@@ -1130,6 +1414,12 @@ dialog::backdrop {
   font-size: 0.875rem;
   font-weight: 500;
   box-shadow: var(--shadow-lg);
+}
+
+@media (max-width: 860px) {
+  .kp-layout {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 640px) {

@@ -1,8 +1,10 @@
 import type { Config, Context } from "@netlify/functions";
 import { getDatabase } from "@netlify/database";
+import { getStore } from "@netlify/blobs";
 import crypto from "node:crypto";
 
 const db = getDatabase();
+const proposalsStore = getStore({ name: "proposals", consistency: "strong" });
 
 const SESSION_COOKIE = "tender_session";
 const SESSION_TTL_SEC = 30 * 24 * 60 * 60;
@@ -207,6 +209,176 @@ function normalizeLotRow(row: Record<string, unknown>) {
   };
 }
 
+const ALLOWED_CURRENCIES = new Set(["UZS", "USD", "RUB", "EUR"]);
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+
+function parseDecimal(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? value : null;
+  const cleaned = String(value)
+    .replace(/uzs|usd|rub|eur|сум|so'm|so‘m/gi, "")
+    .replace(/[\s,_'\u00A0]/g, (m) => (m === "," ? "." : ""));
+  if (!cleaned) return null;
+  const num = Number(cleaned);
+  return Number.isFinite(num) && num >= 0 ? num : null;
+}
+
+interface ProposalInput {
+  supplier_name?: string;
+  supplier_contact?: string;
+  price?: number;
+  currency?: string;
+  exchange_rate?: number | null;
+  price_uzs?: number | null;
+  terms?: string;
+  file_url?: string;
+  is_selected?: boolean;
+  file_key?: string;
+  file_name?: string;
+  file_type?: string;
+  file_size?: number;
+}
+
+function validateProposalPayload(body: Record<string, unknown>, isPartial = false): ProposalInput {
+  const result: ProposalInput = {};
+
+  if (!isPartial || body.supplier_name !== undefined) {
+    const supplier = String(body.supplier_name ?? "").trim();
+    if (!supplier) {
+      throw Object.assign(new Error("Yetkazib beruvchi nomi kiritilishi shart"), { status: 400 });
+    }
+    result.supplier_name = supplier;
+  }
+  if (!isPartial || body.supplier_contact !== undefined) {
+    result.supplier_contact = String(body.supplier_contact ?? "").trim();
+  }
+  if (!isPartial || body.currency !== undefined) {
+    const cur = String(body.currency ?? "UZS").trim().toUpperCase();
+    result.currency = ALLOWED_CURRENCIES.has(cur) ? cur : "UZS";
+  }
+  if (!isPartial || body.price !== undefined) {
+    const price = parseDecimal(body.price);
+    if (price === null) {
+      throw Object.assign(new Error("Taklif narxi to‘g‘ri kiritilishi shart"), { status: 400 });
+    }
+    result.price = price;
+  }
+  if (!isPartial || body.exchange_rate !== undefined) {
+    result.exchange_rate = parseDecimal(body.exchange_rate);
+  }
+  if (!isPartial || body.terms !== undefined) {
+    result.terms = String(body.terms ?? "").trim();
+  }
+  if (!isPartial || body.file_url !== undefined) {
+    const rawUrl = String(body.file_url ?? "").trim();
+    const safeUrl = sanitizeUrl(rawUrl);
+    if (rawUrl && !safeUrl) {
+      throw Object.assign(new Error("Fayl havolasi http:// yoki https:// bilan boshlanishi kerak"), { status: 400 });
+    }
+    result.file_url = safeUrl;
+  }
+  if (!isPartial || body.is_selected !== undefined) {
+    result.is_selected = Boolean(body.is_selected);
+  }
+
+  if (result.currency === "UZS" && result.price !== undefined) {
+    result.exchange_rate = null;
+    result.price_uzs = Math.round(result.price);
+  } else if (result.price !== undefined) {
+    result.price_uzs = result.exchange_rate ? Math.round(result.price * result.exchange_rate) : null;
+  }
+
+  return result;
+}
+
+function normalizeProposalRow(row: Record<string, unknown>) {
+  return {
+    id: Number(row.id),
+    lot_id: Number(row.lot_id),
+    supplier_name: String(row.supplier_name ?? ""),
+    supplier_contact: String(row.supplier_contact ?? ""),
+    price: Number(row.price ?? 0),
+    currency: String(row.currency ?? "UZS"),
+    exchange_rate: row.exchange_rate !== null && row.exchange_rate !== undefined ? Number(row.exchange_rate) : null,
+    price_uzs: row.price_uzs !== null && row.price_uzs !== undefined ? Number(row.price_uzs) : null,
+    terms: String(row.terms ?? ""),
+    file_key: String(row.file_key ?? ""),
+    file_name: String(row.file_name ?? ""),
+    file_type: String(row.file_type ?? ""),
+    file_size: Number(row.file_size ?? 0),
+    file_url: String(row.file_url ?? ""),
+    is_selected: Boolean(row.is_selected),
+    created_at: row.created_at,
+    updated_at: row.updated_at
+  };
+}
+
+async function enrichLotsWithProposals(lotRows: Record<string, unknown>[]) {
+  const lots = lotRows.map(normalizeLotRow);
+  if (lots.length === 0) return [];
+  const allProposals = await db.sql`
+    SELECT id, lot_id, supplier_name, price, currency, price_uzs, is_selected
+    FROM proposals
+    ORDER BY is_selected DESC, id DESC
+  `;
+  const byLot = new Map<number, ReturnType<typeof normalizeProposalRow>[]>();
+  for (const r of allProposals) {
+    const p = normalizeProposalRow(r);
+    if (!byLot.has(p.lot_id)) byLot.set(p.lot_id, []);
+    byLot.get(p.lot_id)!.push(p);
+  }
+  return lots.map((lot) => {
+    const list = byLot.get(lot.id) || [];
+    const selected = list.find((p) => p.is_selected) || null;
+    const uzsPrices = list.map((p) => p.price_uzs).filter((v): v is number => typeof v === "number");
+    const minPriceUzs = uzsPrices.length ? Math.min(...uzsPrices) : null;
+    return {
+      ...lot,
+      proposals_count: list.length,
+      min_price_uzs: minPriceUzs,
+      selected_proposal: selected
+        ? {
+            id: selected.id,
+            supplier_name: selected.supplier_name,
+            price: selected.price,
+            currency: selected.currency,
+            price_uzs: selected.price_uzs
+          }
+        : null
+    };
+  });
+}
+
+async function getEnrichedLot(id: number) {
+  const rows = await db.sql`SELECT * FROM lots WHERE id = ${id} LIMIT 1`;
+  if (!rows[0]) return null;
+  const enriched = await enrichLotsWithProposals([rows[0]]);
+  return enriched[0];
+}
+
+async function saveBlobUpload(fileObj: unknown) {
+  if (!fileObj || typeof fileObj !== "object") return null;
+  const f = fileObj as { name?: unknown; type?: unknown; dataBase64?: unknown };
+  if (!f.dataBase64 || !f.name) return null;
+  const buf = Buffer.from(String(f.dataBase64), "base64");
+  if (buf.length === 0) return null;
+  if (buf.length > MAX_UPLOAD_BYTES) {
+    throw Object.assign(new Error("Fayl hajmi 4 MB dan oshmasligi kerak"), { status: 400 });
+  }
+  const safeName = String(f.name).split(/[\\/]/).pop()?.replace(/[^\w.\-\u0400-\u04FF ]+/g, "_").slice(0, 120) || "proposal";
+  const fileKey = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}-${safeName}`;
+  const contentType = String(f.type || "application/octet-stream").slice(0, 120);
+  await proposalsStore.set(fileKey, new Blob([buf], { type: contentType }), {
+    metadata: { fileName: safeName, contentType }
+  });
+  return {
+    file_key: fileKey,
+    file_name: safeName,
+    file_type: contentType,
+    file_size: buf.length
+  };
+}
+
 function csvCell(value: unknown) {
   const str = String(value ?? "");
   if (/[",\r\n;]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
@@ -334,7 +506,7 @@ export default async (req: Request, context: Context) => {
 
     if (pathname === "/api/lots" && req.method === "GET") {
       const rows = await db.sql`SELECT * FROM lots ORDER BY id DESC`;
-      return jsonResponse({ lots: rows.map(normalizeLotRow) });
+      return jsonResponse({ lots: await enrichLotsWithProposals(rows) });
     }
 
     if (pathname === "/api/lots" && req.method === "POST") {
@@ -352,7 +524,7 @@ export default async (req: Request, context: Context) => {
         )
         RETURNING *
       `;
-      return jsonResponse({ lot: normalizeLotRow(rows[0]) }, 201);
+      return jsonResponse({ lot: (await enrichLotsWithProposals([rows[0]]))[0] }, 201);
     }
 
     if (pathname === "/api/lots/import" && req.method === "POST") {
@@ -417,9 +589,9 @@ export default async (req: Request, context: Context) => {
     if (lotMatch) {
       const id = Number(lotMatch[1]);
       if (req.method === "GET") {
-        const rows = await db.sql`SELECT * FROM lots WHERE id = ${id} LIMIT 1`;
-        if (!rows[0]) return errorResponse("Lot topilmadi", 404);
-        return jsonResponse({ lot: normalizeLotRow(rows[0]) });
+        const lot = await getEnrichedLot(id);
+        if (!lot) return errorResponse("Lot topilmadi", 404);
+        return jsonResponse({ lot });
       }
       if (req.method === "PATCH" || req.method === "PUT") {
         const existingRows = await db.sql`SELECT * FROM lots WHERE id = ${id} LIMIT 1`;
@@ -459,12 +631,200 @@ export default async (req: Request, context: Context) => {
           WHERE id = ${id}
           RETURNING *
         `;
-        return jsonResponse({ lot: normalizeLotRow(updatedRows[0]) });
+        return jsonResponse({ lot: (await enrichLotsWithProposals([updatedRows[0]]))[0] });
       }
       if (req.method === "DELETE") {
+        const propFiles = await db.sql`SELECT file_key FROM proposals WHERE lot_id = ${id} AND file_key != ''`;
         const deleted = await db.sql`DELETE FROM lots WHERE id = ${id} RETURNING id`;
         if (!deleted[0]) return errorResponse("Lot topilmadi", 404);
+        for (const f of propFiles) {
+          if (f.file_key) await proposalsStore.delete(String(f.file_key)).catch(() => {});
+        }
         return jsonResponse({ deleted: true, id });
+      }
+    }
+
+    const lotProposalsMatch = pathname.match(/^\/api\/lots\/(\d+)\/proposals$/);
+    if (lotProposalsMatch) {
+      const lotId = Number(lotProposalsMatch[1]);
+      const lot = await getEnrichedLot(lotId);
+      if (!lot) return errorResponse("Lot topilmadi", 404);
+
+      if (req.method === "GET") {
+        const propRows = await db.sql`
+          SELECT * FROM proposals WHERE lot_id = ${lotId} ORDER BY is_selected DESC, id DESC
+        `;
+        return jsonResponse({ lot, proposals: propRows.map(normalizeProposalRow) });
+      }
+
+      if (req.method === "POST") {
+        const body = await readJson(req);
+        const data = validateProposalPayload(body, false);
+        const uploaded = await saveBlobUpload(body.file);
+
+        const client = await db.pool.connect();
+        let createdRow: Record<string, unknown>;
+        try {
+          await client.query("BEGIN");
+          if (data.is_selected) {
+            await client.query("UPDATE proposals SET is_selected = FALSE WHERE lot_id = $1", [lotId]);
+          }
+          const ins = await client.query(
+            `INSERT INTO proposals (
+              lot_id, supplier_name, supplier_contact, price, currency,
+              exchange_rate, price_uzs, terms, file_key, file_name,
+              file_type, file_size, file_url, is_selected
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+            [
+              lotId,
+              data.supplier_name,
+              data.supplier_contact || "",
+              data.price,
+              data.currency || "UZS",
+              data.exchange_rate ?? null,
+              data.price_uzs ?? null,
+              data.terms || "",
+              uploaded?.file_key || "",
+              uploaded?.file_name || "",
+              uploaded?.file_type || "",
+              uploaded?.file_size || 0,
+              data.file_url || "",
+              Boolean(data.is_selected)
+            ]
+          );
+          createdRow = ins.rows[0];
+          await client.query("COMMIT");
+        } catch (err) {
+          await client.query("ROLLBACK");
+          throw err;
+        } finally {
+          client.release();
+        }
+        return jsonResponse({ proposal: normalizeProposalRow(createdRow), lot: await getEnrichedLot(lotId) }, 201);
+      }
+    }
+
+    const proposalFileMatch = pathname.match(/^\/api\/proposals\/(\d+)\/file$/);
+    if (proposalFileMatch && req.method === "GET") {
+      const id = Number(proposalFileMatch[1]);
+      const rows = await db.sql`SELECT file_key, file_name, file_type FROM proposals WHERE id = ${id} LIMIT 1`;
+      const prop = rows[0];
+      if (!prop || !prop.file_key) return errorResponse("Fayl topilmadi", 404);
+      const buf = await proposalsStore.get(String(prop.file_key), { type: "arrayBuffer" });
+      if (buf === null) return errorResponse("Fayl topilmadi", 404);
+      const encodedName = encodeURIComponent(String(prop.file_name || "proposal"));
+      return new Response(buf, {
+        status: 200,
+        headers: {
+          "Content-Type": String(prop.file_type || "application/octet-stream"),
+          "Content-Disposition": `inline; filename*=UTF-8''${encodedName}`,
+          "Cache-Control": "private, max-age=300"
+        }
+      });
+    }
+
+    const proposalMatch = pathname.match(/^\/api\/proposals\/(\d+)$/);
+    if (proposalMatch) {
+      const id = Number(proposalMatch[1]);
+      const existingRows = await db.sql`SELECT * FROM proposals WHERE id = ${id} LIMIT 1`;
+      if (!existingRows[0]) return errorResponse("Taklif topilmadi", 404);
+      const existing = normalizeProposalRow(existingRows[0]);
+
+      if (req.method === "PATCH" || req.method === "PUT") {
+        const body = await readJson(req);
+        const data = validateProposalPayload(body, req.method === "PATCH");
+
+        const merged = {
+          supplier_name: data.supplier_name ?? existing.supplier_name,
+          supplier_contact: data.supplier_contact ?? existing.supplier_contact,
+          price: data.price !== undefined ? data.price : existing.price,
+          currency: data.currency ?? existing.currency,
+          exchange_rate: data.exchange_rate !== undefined ? data.exchange_rate : existing.exchange_rate,
+          terms: data.terms ?? existing.terms,
+          file_url: data.file_url ?? existing.file_url,
+          is_selected: data.is_selected !== undefined ? data.is_selected : existing.is_selected,
+          file_key: existing.file_key,
+          file_name: existing.file_name,
+          file_type: existing.file_type,
+          file_size: existing.file_size,
+          price_uzs: existing.price_uzs
+        };
+
+        if (merged.currency === "UZS") {
+          merged.exchange_rate = null;
+          merged.price_uzs = Math.round(merged.price);
+        } else {
+          merged.price_uzs = merged.exchange_rate ? Math.round(merged.price * merged.exchange_rate) : null;
+        }
+
+        const uploaded = await saveBlobUpload(body.file);
+        if (uploaded) {
+          if (existing.file_key) await proposalsStore.delete(existing.file_key).catch(() => {});
+          Object.assign(merged, uploaded);
+        } else if (body.remove_file && existing.file_key) {
+          await proposalsStore.delete(existing.file_key).catch(() => {});
+          Object.assign(merged, { file_key: "", file_name: "", file_type: "", file_size: 0 });
+        }
+
+        const client = await db.pool.connect();
+        let updatedRow: Record<string, unknown>;
+        try {
+          await client.query("BEGIN");
+          if (merged.is_selected) {
+            await client.query("UPDATE proposals SET is_selected = FALSE WHERE lot_id = $1 AND id != $2", [existing.lot_id, id]);
+          }
+          const upd = await client.query(
+            `UPDATE proposals SET
+              supplier_name = $1,
+              supplier_contact = $2,
+              price = $3,
+              currency = $4,
+              exchange_rate = $5,
+              price_uzs = $6,
+              terms = $7,
+              file_key = $8,
+              file_name = $9,
+              file_type = $10,
+              file_size = $11,
+              file_url = $12,
+              is_selected = $13,
+              updated_at = NOW()
+            WHERE id = $14 RETURNING *`,
+            [
+              merged.supplier_name,
+              merged.supplier_contact,
+              merged.price,
+              merged.currency,
+              merged.exchange_rate,
+              merged.price_uzs,
+              merged.terms,
+              merged.file_key,
+              merged.file_name,
+              merged.file_type,
+              merged.file_size,
+              merged.file_url,
+              merged.is_selected,
+              id
+            ]
+          );
+          updatedRow = upd.rows[0];
+          await client.query("COMMIT");
+        } catch (err) {
+          await client.query("ROLLBACK");
+          throw err;
+        } finally {
+          client.release();
+        }
+        return jsonResponse({
+          proposal: normalizeProposalRow(updatedRow),
+          lot: await getEnrichedLot(existing.lot_id)
+        });
+      }
+
+      if (req.method === "DELETE") {
+        await db.sql`DELETE FROM proposals WHERE id = ${id}`;
+        if (existing.file_key) await proposalsStore.delete(existing.file_key).catch(() => {});
+        return jsonResponse({ deleted: true, id, lot: await getEnrichedLot(existing.lot_id) });
       }
     }
 

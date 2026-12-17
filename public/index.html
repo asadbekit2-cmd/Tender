@@ -331,6 +331,15 @@
                     </svg>
                   </button>
                 </th>
+                <th scope="col" class="col-kp" data-type="number">
+                  <button type="button" commandfor="lots-table" command="--sort" aria-description="Tartiblash">
+                    <span data-i18n="colKp">KP / Takliflar</span>
+                    <svg class="sort-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M8 9l4-4 4 4"/>
+                      <path d="M16 15l-4 4-4-4"/>
+                    </svg>
+                  </button>
+                </th>
                 <th scope="col" class="col-actions" data-i18n="colActions">Amallar</th>
               </tr>
             </thead>
@@ -491,6 +500,113 @@
           <button type="submit" class="btn btn-primary" id="import-submit-btn" data-i18n="btnImportConfirm">Reestrga qo‘shish</button>
         </div>
       </form>
+    </div>
+  </dialog>
+
+  <!-- Commercial Proposals (KP) Modal -->
+  <dialog id="proposals-dialog" class="dialog-wide" aria-labelledby="proposals-dialog-title" closedby="closerequest">
+    <div class="modal-shell">
+      <div class="modal-header">
+        <div>
+          <h1 id="proposals-dialog-title" class="modal-title" data-i18n="kpModalTitle">Tijorat takliflari (KP)</h1>
+          <p class="modal-subtitle" id="kp-lot-subtitle"></p>
+        </div>
+        <button type="button" class="icon-btn" id="proposals-dialog-close" aria-label="Yopish">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="kp-margin-banner" id="kp-margin-banner" hidden></div>
+
+      <div class="kp-layout">
+        <section class="kp-list-section" aria-labelledby="kp-list-heading">
+          <div class="kp-section-head">
+            <h2 id="kp-list-heading" class="kp-section-title" data-i18n="kpListHeading">Kelib tushgan takliflar</h2>
+            <span class="kp-count-pill" id="kp-count-pill">0</span>
+          </div>
+          <div id="kp-list" class="kp-list"></div>
+          <p id="kp-empty" class="kp-empty" data-i18n="kpEmpty" hidden>Hozircha bu lotga tijorat taklifi biriktirilmagan.</p>
+        </section>
+
+        <section class="kp-form-section" aria-labelledby="kp-form-heading">
+          <div class="kp-section-head">
+            <h2 id="kp-form-heading" class="kp-section-title" data-i18n="kpAddHeading">Yangi KP qo‘shish</h2>
+            <button type="button" class="btn btn-ghost btn-sm" id="kp-cancel-edit-btn" hidden data-i18n="btnCancelEdit">Bekor qilish</button>
+          </div>
+
+          <form id="kp-form" novalidate>
+            <input type="hidden" id="kp-id" name="id">
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="kp-supplier"><span data-i18n="kpSupplier">Yetkazib beruvchi</span> <span aria-hidden="true" class="req">*</span></label>
+                <input type="text" id="kp-supplier" name="supplier_name" required maxlength="180" placeholder="Masalan: OOO Asia Metal">
+                <span class="field-error" id="err-kp-supplier" role="alert"></span>
+              </div>
+
+              <div class="field">
+                <label for="kp-contact" data-i18n="kpContact">Kontakt (tel / Telegram)</label>
+                <input type="text" id="kp-contact" name="supplier_contact" maxlength="160" placeholder="+998 90 123 45 67">
+              </div>
+
+              <div class="field">
+                <label for="kp-price"><span data-i18n="kpPrice">Taklif narxi</span> <span aria-hidden="true" class="req">*</span></label>
+                <div class="price-currency-group">
+                  <input type="text" id="kp-price" name="price" inputmode="decimal" required placeholder="2 100 000 000">
+                  <select id="kp-currency" name="currency" aria-label="Valyuta">
+                    <option value="UZS">UZS</option>
+                    <option value="USD">USD</option>
+                    <option value="RUB">RUB</option>
+                    <option value="EUR">EUR</option>
+                  </select>
+                </div>
+                <span class="field-error" id="err-kp-price" role="alert"></span>
+              </div>
+
+              <div class="field" id="kp-rate-field" hidden>
+                <label for="kp-rate" data-i18n="kpRate">Kurs (1 birlik = ? UZS)</label>
+                <input type="text" id="kp-rate" name="exchange_rate" inputmode="decimal" placeholder="12 900">
+                <span class="field-hint" id="kp-uzs-preview"></span>
+              </div>
+
+              <div class="field field-span-2">
+                <label for="kp-terms" data-i18n="kpTerms">Shartlar va izoh (muddat, QQS, to‘lov)</label>
+                <input type="text" id="kp-terms" name="terms" maxlength="300" placeholder="QQS bilan, 10 kun ichida yetkazib berish">
+              </div>
+
+              <div class="field">
+                <label for="kp-file" data-i18n="kpFileLabel">KP fayli (PDF, Excel, Word, rasm — max 4 MB)</label>
+                <input type="file" id="kp-file" accept=".pdf,.xlsx,.xls,.doc,.docx,.png,.jpg,.jpeg,.webp">
+                <div class="kp-current-file" id="kp-current-file" hidden>
+                  <span id="kp-current-file-name"></span>
+                  <button type="button" class="btn btn-ghost btn-sm" id="kp-remove-file-btn" data-i18n="kpRemoveFile">Faylni o‘chirish</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="kp-file-url" data-i18n="kpFileUrl">Yoki tashqi havola (Google Drive / Telegram)</label>
+                <input type="url" id="kp-file-url" name="file_url" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="https://drive.google.com/...">
+              </div>
+
+              <div class="field field-span-2">
+                <label class="checkbox-inline" for="kp-selected">
+                  <input type="checkbox" id="kp-selected" name="is_selected">
+                  <span data-i18n="kpSetSelected">Asosiy (tanlangan) KP sifatida belgilash</span>
+                </label>
+              </div>
+            </div>
+
+            <p class="form-banner-error" id="kp-form-error" role="alert" hidden></p>
+
+            <div class="modal-footer">
+              <button type="submit" class="btn btn-primary" id="kp-save-btn" data-i18n="kpSaveBtn">KP ni saqlash</button>
+            </div>
+          </form>
+        </section>
+      </div>
     </div>
   </dialog>
 

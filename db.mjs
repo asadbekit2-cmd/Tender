@@ -8,8 +8,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_PATH = process.env.DB_PATH
   ? path.resolve(process.env.DB_PATH)
   : path.join(__dirname, 'data', 'tender.db');
+const UPLOADS_DIR = path.join(path.dirname(DB_PATH), 'uploads');
 
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 // Migrate legacy tender.db from project root if present and target doesn't exist yet
 const LEGACY_DB_PATH = path.join(__dirname, 'tender.db');
@@ -21,6 +23,7 @@ export const db = new DatabaseSync(DB_PATH);
 
 db.exec(`
   PRAGMA journal_mode = WAL;
+  PRAGMA foreign_keys = ON;
   CREATE TABLE IF NOT EXISTS lots (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     company_product TEXT NOT NULL,
@@ -44,6 +47,28 @@ db.exec(`
     expires_at INTEGER NOT NULL,
     created_at INTEGER NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS proposals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    lot_id INTEGER NOT NULL REFERENCES lots(id) ON DELETE CASCADE,
+    supplier_name TEXT NOT NULL,
+    supplier_contact TEXT NOT NULL DEFAULT '',
+    price REAL NOT NULL,
+    currency TEXT NOT NULL DEFAULT 'UZS',
+    exchange_rate REAL,
+    price_uzs INTEGER,
+    terms TEXT NOT NULL DEFAULT '',
+    file_key TEXT NOT NULL DEFAULT '',
+    file_name TEXT NOT NULL DEFAULT '',
+    file_type TEXT NOT NULL DEFAULT '',
+    file_size INTEGER NOT NULL DEFAULT 0,
+    file_url TEXT NOT NULL DEFAULT '',
+    is_selected INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_proposals_lot_id ON proposals(lot_id);
 `);
 
 const SEED_LOTS = [
@@ -170,12 +195,51 @@ export function deleteSession(token) {
 }
 
 /* Lot CRUD */
+function enrichLotsWithProposals(lotRows) {
+  if (lotRows.length === 0) return [];
+  const allProposals = db.prepare(`
+    SELECT id, lot_id, supplier_name, price, currency, price_uzs, is_selected
+    FROM proposals
+    ORDER BY is_selected DESC, id DESC
+  `).all();
+
+  const byLot = new Map();
+  for (const p of allProposals) {
+    if (!byLot.has(p.lot_id)) byLot.set(p.lot_id, []);
+    byLot.get(p.lot_id).push(p);
+  }
+
+  return lotRows.map((lot) => {
+    const list = byLot.get(lot.id) || [];
+    const selected = list.find((p) => Boolean(p.is_selected)) || null;
+    const uzsPrices = list.map((p) => p.price_uzs).filter((v) => typeof v === 'number');
+    const minPriceUzs = uzsPrices.length ? Math.min(...uzsPrices) : null;
+    return {
+      ...lot,
+      proposals_count: list.length,
+      min_price_uzs: minPriceUzs,
+      selected_proposal: selected
+        ? {
+            id: selected.id,
+            supplier_name: selected.supplier_name,
+            price: selected.price,
+            currency: selected.currency,
+            price_uzs: selected.price_uzs
+          }
+        : null
+    };
+  });
+}
+
 export function listLots() {
-  return db.prepare('SELECT * FROM lots ORDER BY id DESC').all();
+  const rows = db.prepare('SELECT * FROM lots ORDER BY id DESC').all();
+  return enrichLotsWithProposals(rows);
 }
 
 export function getLot(id) {
-  return db.prepare('SELECT * FROM lots WHERE id = ?').get(id);
+  const row = db.prepare('SELECT * FROM lots WHERE id = ?').get(id);
+  if (!row) return null;
+  return enrichLotsWithProposals([row])[0];
 }
 
 export function createLot(data) {
@@ -234,8 +298,16 @@ export function updateLot(id, data) {
 }
 
 export function deleteLot(id) {
+  const files = db.prepare('SELECT file_key FROM proposals WHERE lot_id = ? AND file_key != ""').all(id);
   const info = db.prepare('DELETE FROM lots WHERE id = ?').run(id);
-  return info.changes > 0;
+  if (info.changes > 0) {
+    for (const f of files) {
+      const target = path.join(UPLOADS_DIR, path.basename(f.file_key));
+      if (fs.existsSync(target)) fs.unlinkSync(target);
+    }
+    return true;
+  }
+  return false;
 }
 
 export function bulkCreateLots(items) {
@@ -265,4 +337,114 @@ export function bulkCreateLots(items) {
   return created;
 }
 
-export { DB_PATH };
+/* Proposals (Commercial Offers) CRUD */
+function normalizeProposalRow(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    is_selected: Boolean(row.is_selected)
+  };
+}
+
+export function listProposalsByLot(lotId) {
+  const rows = db
+    .prepare('SELECT * FROM proposals WHERE lot_id = ? ORDER BY is_selected DESC, id DESC')
+    .all(lotId);
+  return rows.map(normalizeProposalRow);
+}
+
+export function getProposal(id) {
+  const row = db.prepare('SELECT * FROM proposals WHERE id = ?').get(id);
+  return normalizeProposalRow(row);
+}
+
+export function createProposal(data) {
+  db.exec('BEGIN');
+  try {
+    if (data.is_selected) {
+      db.prepare('UPDATE proposals SET is_selected = 0 WHERE lot_id = ?').run(data.lot_id);
+    }
+    const info = db.prepare(`
+      INSERT INTO proposals (
+        lot_id, supplier_name, supplier_contact, price, currency,
+        exchange_rate, price_uzs, terms, file_key, file_name,
+        file_type, file_size, file_url, is_selected
+      ) VALUES (
+        @lot_id, @supplier_name, @supplier_contact, @price, @currency,
+        @exchange_rate, @price_uzs, @terms, @file_key, @file_name,
+        @file_type, @file_size, @file_url, @is_selected
+      )
+    `).run({ ...data, is_selected: data.is_selected ? 1 : 0 });
+    db.exec('COMMIT');
+    return getProposal(Number(info.lastInsertRowid));
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+export function updateProposal(id, data) {
+  const existing = getProposal(id);
+  if (!existing) return null;
+
+  const merged = {
+    id,
+    supplier_name: data.supplier_name ?? existing.supplier_name,
+    supplier_contact: data.supplier_contact ?? existing.supplier_contact,
+    price: data.price !== undefined ? data.price : existing.price,
+    currency: data.currency ?? existing.currency,
+    exchange_rate: data.exchange_rate !== undefined ? data.exchange_rate : existing.exchange_rate,
+    price_uzs: data.price_uzs !== undefined ? data.price_uzs : existing.price_uzs,
+    terms: data.terms ?? existing.terms,
+    file_key: data.file_key ?? existing.file_key,
+    file_name: data.file_name ?? existing.file_name,
+    file_type: data.file_type ?? existing.file_type,
+    file_size: data.file_size !== undefined ? data.file_size : existing.file_size,
+    file_url: data.file_url ?? existing.file_url,
+    is_selected: data.is_selected !== undefined ? (data.is_selected ? 1 : 0) : (existing.is_selected ? 1 : 0)
+  };
+
+  db.exec('BEGIN');
+  try {
+    if (merged.is_selected) {
+      db.prepare('UPDATE proposals SET is_selected = 0 WHERE lot_id = ? AND id != ?').run(existing.lot_id, id);
+    }
+    db.prepare(`
+      UPDATE proposals SET
+        supplier_name = @supplier_name,
+        supplier_contact = @supplier_contact,
+        price = @price,
+        currency = @currency,
+        exchange_rate = @exchange_rate,
+        price_uzs = @price_uzs,
+        terms = @terms,
+        file_key = @file_key,
+        file_name = @file_name,
+        file_type = @file_type,
+        file_size = @file_size,
+        file_url = @file_url,
+        is_selected = @is_selected,
+        updated_at = datetime('now')
+      WHERE id = @id
+    `).run(merged);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+
+  return getProposal(id);
+}
+
+export function deleteProposal(id) {
+  const existing = getProposal(id);
+  if (!existing) return false;
+  const info = db.prepare('DELETE FROM proposals WHERE id = ?').run(id);
+  if (info.changes > 0 && existing.file_key) {
+    const target = path.join(UPLOADS_DIR, path.basename(existing.file_key));
+    if (fs.existsSync(target)) fs.unlinkSync(target);
+  }
+  return info.changes > 0;
+}
+
+export { DB_PATH, UPLOADS_DIR };

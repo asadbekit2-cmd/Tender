@@ -80,7 +80,42 @@ const I18N = {
     errNoImportRows: 'Kamida bitta to‘g‘ri qator kiriting.',
     editTip: 'Tahrirlash',
     duplicateTip: 'Nusxa',
-    deleteTip: 'O‘chirish'
+    deleteTip: 'O‘chirish',
+    colKp: 'KP / Takliflar',
+    kpModalTitle: 'Tijorat takliflari (KP)',
+    kpListHeading: 'Kelib tushgan takliflar',
+    kpAddHeading: 'Yangi KP qo‘shish',
+    kpEditHeading: 'KP ni tahrirlash',
+    kpEmpty: 'Hozircha bu lotga tijorat taklifi biriktirilmagan.',
+    kpSupplier: 'Yetkazib beruvchi',
+    kpContact: 'Kontakt (tel / Telegram)',
+    kpPrice: 'Taklif narxi',
+    kpRate: 'Kurs (1 birlik = ? UZS)',
+    kpTerms: 'Shartlar va izoh (muddat, QQS, to‘lov)',
+    kpFileLabel: 'KP fayli (PDF, Excel, Word, rasm — max 4 MB)',
+    kpRemoveFile: 'Faylni o‘chirish',
+    kpFileUrl: 'Yoki tashqi havola (Google Drive / Telegram)',
+    kpSetSelected: 'Asosiy (tanlangan) KP sifatida belgilash',
+    kpSaveBtn: 'KP ni saqlash',
+    btnCancelEdit: 'Bekor qilish',
+    kpCountLabel: (n) => `${n} ta KP`,
+    kpAddShort: '+ KP',
+    kpSelectedBadge: 'Asosiy KP',
+    kpCheapestBadge: 'Eng arzon',
+    kpSelectAction: 'Asosiy qilish',
+    kpOpenFile: 'Faylni ochish',
+    kpOpenLink: 'Havola',
+    kpErrSupplier: 'Yetkazib beruvchi nomini kiriting.',
+    kpErrPrice: 'Taklif narxini to‘g‘ri kiriting.',
+    kpErrFileSize: 'Fayl hajmi 4 MB dan oshmasligi kerak.',
+    kpSavedToast: 'KP saqlandi',
+    kpDeletedToast: 'KP o‘chirildi',
+    kpDeleteAsk: (name) => `"${name}" tijorat taklifini o‘chirmoqchimisiz?`,
+    kpMarginProposed: 'Taklif summasi',
+    kpMarginStarting: 'Boshlang‘ich summa',
+    kpMarginCost: 'Tanlangan KP',
+    kpMarginProfit: 'Marja / Foyda',
+    kpMarginNeedRate: 'Marjani hisoblash uchun valyuta kursini kiriting'
   },
   ru: {
     authSubbrand: 'Онлайн-платформа реестра',
@@ -163,7 +198,42 @@ const I18N = {
     errNoImportRows: 'Добавьте хотя бы одну корректную строку.',
     editTip: 'Изменить',
     duplicateTip: 'Копия',
-    deleteTip: 'Удалить'
+    deleteTip: 'Удалить',
+    colKp: 'КП / Предложения',
+    kpModalTitle: 'Коммерческие предложения (КП)',
+    kpListHeading: 'Полученные КП',
+    kpAddHeading: 'Добавить новое КП',
+    kpEditHeading: 'Редактировать КП',
+    kpEmpty: 'К этому лоту пока не прикреплены коммерческие предложения.',
+    kpSupplier: 'Поставщик',
+    kpContact: 'Контакт (тел / Telegram)',
+    kpPrice: 'Цена предложения',
+    kpRate: 'Курс (1 ед. = ? UZS)',
+    kpTerms: 'Условия и примечание (срок, НДС, оплата)',
+    kpFileLabel: 'Файл КП (PDF, Excel, Word, фото — макс. 4 МБ)',
+    kpRemoveFile: 'Удалить файл',
+    kpFileUrl: 'Или внешняя ссылка (Google Drive / Telegram)',
+    kpSetSelected: 'Отметить как основное (выбранное) КП',
+    kpSaveBtn: 'Сохранить КП',
+    btnCancelEdit: 'Отмена',
+    kpCountLabel: (n) => `КП: ${n}`,
+    kpAddShort: '+ КП',
+    kpSelectedBadge: 'Основное КП',
+    kpCheapestBadge: 'Самое дешёвое',
+    kpSelectAction: 'Сделать основным',
+    kpOpenFile: 'Открыть файл',
+    kpOpenLink: 'Ссылка',
+    kpErrSupplier: 'Укажите название поставщика.',
+    kpErrPrice: 'Укажите корректную цену.',
+    kpErrFileSize: 'Размер файла не должен превышать 4 МБ.',
+    kpSavedToast: 'КП сохранено',
+    kpDeletedToast: 'КП удалено',
+    kpDeleteAsk: (name) => `Удалить КП от "${name}"?`,
+    kpMarginProposed: 'Предложенная сумма',
+    kpMarginStarting: 'Стартовая сумма',
+    kpMarginCost: 'Выбранное КП',
+    kpMarginProfit: 'Маржа / Прибыль',
+    kpMarginNeedRate: 'Укажите курс валюты для расчёта маржи'
   }
 };
 
@@ -592,7 +662,42 @@ function buildRow(lot, displayNum) {
   tdResult.append(resultSelect);
   tr.append(tdResult);
 
-  // 10: Row actions (Edit, Duplicate, Delete)
+  // 10: Commercial Proposals (KP)
+  const tdKp = document.createElement('td');
+  tdKp.dataset.label = t('colKp');
+  const kpCount = Number(lot.proposals_count || 0);
+  tdKp.dataset.value = String(kpCount);
+
+  const kpBtn = document.createElement('button');
+  kpBtn.type = 'button';
+  kpBtn.className = `kp-cell-btn${lot.selected_proposal ? ' has-selected' : ''}`;
+  kpBtn.addEventListener('click', () => openProposalsModal(lot));
+
+  const kpTop = document.createElement('span');
+  kpTop.className = 'kp-cell-top';
+  if (lot.selected_proposal) {
+    kpTop.textContent = `${lot.selected_proposal.supplier_name} (${kpCount})`;
+    const kpSub = document.createElement('span');
+    kpSub.className = 'kp-cell-sub';
+    kpSub.textContent = `${numFmt.format(Number(lot.selected_proposal.price))} ${lot.selected_proposal.currency}`;
+    kpBtn.append(kpTop, kpSub);
+  } else if (kpCount > 0) {
+    kpTop.textContent = t('kpCountLabel', kpCount);
+    kpBtn.append(kpTop);
+    if (typeof lot.min_price_uzs === 'number') {
+      const kpSub = document.createElement('span');
+      kpSub.className = 'kp-cell-sub';
+      kpSub.textContent = `min: ${numFmt.format(lot.min_price_uzs)} UZS`;
+      kpBtn.append(kpSub);
+    }
+  } else {
+    kpTop.textContent = t('kpAddShort');
+    kpBtn.append(kpTop);
+  }
+  tdKp.append(kpBtn);
+  tr.append(tdKp);
+
+  // 11: Row actions (Edit, Duplicate, Delete)
   const tdActions = document.createElement('td');
   tdActions.dataset.label = t('colActions');
   const actionsWrap = document.createElement('div');
@@ -715,6 +820,7 @@ async function apiFetch(url, options = {}) {
     if (lotDialog.open) lotDialog.close();
     if (importDialog.open) importDialog.close();
     if (deleteDialog.open) deleteDialog.close();
+    if (proposalsDialog.open) proposalsDialog.close();
     showAuthScreen(t('sessionExpired'));
     throw new Error('Unauthorized');
   }
@@ -1136,6 +1242,420 @@ importForm.addEventListener('submit', async (e) => {
     showToast(t('importedToast', data.count));
   } finally {
     btn.disabled = false;
+  }
+});
+
+/* Proposals (KP) Modal & Logic */
+const proposalsDialog = document.getElementById('proposals-dialog');
+const kpForm = document.getElementById('kp-form');
+const kpListEl = document.getElementById('kp-list');
+const kpEmptyEl = document.getElementById('kp-empty');
+const kpMarginBanner = document.getElementById('kp-margin-banner');
+const kpCountPill = document.getElementById('kp-count-pill');
+const kpCurrencyEl = document.getElementById('kp-currency');
+const kpPriceEl = document.getElementById('kp-price');
+const kpRateField = document.getElementById('kp-rate-field');
+const kpRateEl = document.getElementById('kp-rate');
+const kpUzsPreview = document.getElementById('kp-uzs-preview');
+const kpFileInput = document.getElementById('kp-file');
+const kpCurrentFileBox = document.getElementById('kp-current-file');
+const kpCurrentFileName = document.getElementById('kp-current-file-name');
+const kpCancelEditBtn = document.getElementById('kp-cancel-edit-btn');
+const kpFormHeading = document.getElementById('kp-form-heading');
+const kpFormError = document.getElementById('kp-form-error');
+
+let activeKpLotId = null;
+let activeProposals = [];
+let kpRemoveExistingFile = false;
+
+function parseNumericInput(val) {
+  const cleaned = String(val || '')
+    .replace(/[\s_\u00A0]/g, '')
+    .replace(/,(?=\d{1,2}$)/, '.')
+    .replace(/,/g, '');
+  if (!cleaned) return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function updateKpCurrencyUi() {
+  const isUzs = kpCurrencyEl.value === 'UZS';
+  kpRateField.hidden = isUzs;
+  if (isUzs) {
+    kpUzsPreview.textContent = '';
+    return;
+  }
+  const price = parseNumericInput(kpPriceEl.value);
+  const rate = parseNumericInput(kpRateEl.value);
+  if (price !== null && rate !== null && rate > 0) {
+    kpUzsPreview.textContent = `≈ ${numFmt.format(Math.round(price * rate))} UZS`;
+  } else {
+    kpUzsPreview.textContent = '';
+  }
+}
+
+function resetKpForm() {
+  kpForm.reset();
+  document.getElementById('kp-id').value = '';
+  kpCurrencyEl.value = 'UZS';
+  kpRemoveExistingFile = false;
+  kpCurrentFileBox.hidden = true;
+  kpCurrentFileName.textContent = '';
+  kpCancelEditBtn.hidden = true;
+  kpFormHeading.textContent = t('kpAddHeading');
+  document.getElementById('err-kp-supplier').textContent = '';
+  document.getElementById('err-kp-price').textContent = '';
+  kpFormError.hidden = true;
+  updateKpCurrencyUi();
+}
+
+function startEditProposal(prop) {
+  document.getElementById('kp-id').value = String(prop.id);
+  document.getElementById('kp-supplier').value = prop.supplier_name || '';
+  document.getElementById('kp-contact').value = prop.supplier_contact || '';
+  kpPriceEl.value = prop.price !== null && prop.price !== undefined ? numFmt.format(prop.price) : '';
+  kpCurrencyEl.value = prop.currency || 'UZS';
+  kpRateEl.value = prop.exchange_rate ? numFmt.format(prop.exchange_rate) : '';
+  document.getElementById('kp-terms').value = prop.terms || '';
+  document.getElementById('kp-file-url').value = prop.file_url || '';
+  document.getElementById('kp-selected').checked = Boolean(prop.is_selected);
+  kpFileInput.value = '';
+  kpRemoveExistingFile = false;
+  if (prop.file_name) {
+    kpCurrentFileName.textContent = prop.file_name;
+    kpCurrentFileBox.hidden = false;
+  } else {
+    kpCurrentFileBox.hidden = true;
+  }
+  kpCancelEditBtn.hidden = false;
+  kpFormHeading.textContent = t('kpEditHeading');
+  kpFormError.hidden = true;
+  updateKpCurrencyUi();
+  document.getElementById('kp-supplier').focus();
+}
+
+function renderKpMarginBanner(lot, proposals) {
+  const selected = proposals.find((p) => p.is_selected);
+  if (!selected) {
+    kpMarginBanner.hidden = true;
+    return;
+  }
+
+  const refLabel = typeof lot.proposed_amount === 'number'
+    ? t('kpMarginProposed')
+    : (typeof lot.starting_amount === 'number' ? t('kpMarginStarting') : null);
+  const refAmount = typeof lot.proposed_amount === 'number'
+    ? lot.proposed_amount
+    : (typeof lot.starting_amount === 'number' ? lot.starting_amount : null);
+
+  kpMarginBanner.hidden = false;
+  kpMarginBanner.classList.remove('is-negative');
+
+  if (typeof selected.price_uzs !== 'number' || refAmount === null) {
+    kpMarginBanner.textContent = `${t('kpMarginCost')}: ${selected.supplier_name} — ${numFmt.format(selected.price)} ${selected.currency} (${t('kpMarginNeedRate')})`;
+    return;
+  }
+
+  const profit = refAmount - selected.price_uzs;
+  const pct = refAmount > 0 ? (profit / refAmount) * 100 : 0;
+  if (profit < 0) kpMarginBanner.classList.add('is-negative');
+
+  const sign = profit > 0 ? '+' : '';
+  kpMarginBanner.replaceChildren();
+  const left = document.createElement('span');
+  left.textContent = `${refLabel}: ${numFmt.format(refAmount)} UZS · ${t('kpMarginCost')}: ${numFmt.format(selected.price_uzs)} UZS`;
+  const right = document.createElement('span');
+  right.textContent = `${t('kpMarginProfit')}: ${sign}${numFmt.format(profit)} UZS (${sign}${pct.toFixed(1)}%)`;
+  kpMarginBanner.append(left, right);
+}
+
+function renderProposalsList(lot, proposals) {
+  kpCountPill.textContent = String(proposals.length);
+  renderKpMarginBanner(lot, proposals);
+  kpListEl.replaceChildren();
+
+  if (proposals.length === 0) {
+    kpEmptyEl.hidden = false;
+    return;
+  }
+  kpEmptyEl.hidden = true;
+
+  const uzsList = proposals.map((p) => p.price_uzs).filter((v) => typeof v === 'number');
+  const minUzs = uzsList.length > 1 ? Math.min(...uzsList) : null;
+
+  for (const prop of proposals) {
+    const card = document.createElement('article');
+    card.className = `kp-card${prop.is_selected ? ' is-selected' : ''}`;
+
+    const head = document.createElement('div');
+    head.className = 'kp-card-head';
+
+    const info = document.createElement('div');
+    const sup = document.createElement('div');
+    sup.className = 'kp-supplier';
+    sup.textContent = prop.supplier_name;
+    info.append(sup);
+    if (prop.supplier_contact) {
+      const contact = document.createElement('div');
+      contact.className = 'kp-contact';
+      contact.textContent = prop.supplier_contact;
+      info.append(contact);
+    }
+
+    const priceBox = document.createElement('div');
+    priceBox.className = 'kp-price-box';
+    const priceMain = document.createElement('span');
+    priceMain.className = 'kp-price-main';
+    priceMain.textContent = `${numFmt.format(prop.price)} ${prop.currency}`;
+    priceBox.append(priceMain);
+    if (prop.currency !== 'UZS' && typeof prop.price_uzs === 'number') {
+      const priceUzs = document.createElement('span');
+      priceUzs.className = 'kp-price-uzs';
+      priceUzs.textContent = `≈ ${numFmt.format(prop.price_uzs)} UZS`;
+      priceBox.append(priceUzs);
+    }
+
+    head.append(info, priceBox);
+    card.append(head);
+
+    const isCheapest = minUzs !== null && prop.price_uzs === minUzs;
+    if (prop.is_selected || isCheapest) {
+      const badges = document.createElement('div');
+      badges.className = 'kp-badges';
+      if (prop.is_selected) {
+        const b = document.createElement('span');
+        b.className = 'kp-badge kp-badge-selected';
+        b.textContent = t('kpSelectedBadge');
+        badges.append(b);
+      }
+      if (isCheapest) {
+        const b = document.createElement('span');
+        b.className = 'kp-badge kp-badge-cheapest';
+        b.textContent = t('kpCheapestBadge');
+        badges.append(b);
+      }
+      card.append(badges);
+    }
+
+    if (prop.terms) {
+      const termsEl = document.createElement('p');
+      termsEl.className = 'kp-terms';
+      termsEl.textContent = prop.terms;
+      card.append(termsEl);
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'kp-card-actions';
+
+    if (prop.file_key) {
+      const fileLink = document.createElement('a');
+      fileLink.className = 'btn btn-secondary btn-sm';
+      fileLink.href = `/api/proposals/${prop.id}/file`;
+      fileLink.target = '_blank';
+      fileLink.rel = 'noopener noreferrer';
+      fileLink.textContent = `${t('kpOpenFile')}: ${prop.file_name || 'KP'}`;
+      actions.append(fileLink);
+    }
+
+    if (prop.file_url) {
+      const extLink = document.createElement('a');
+      extLink.className = 'btn btn-secondary btn-sm';
+      extLink.href = prop.file_url;
+      extLink.target = '_blank';
+      extLink.rel = 'noopener noreferrer';
+      extLink.textContent = t('kpOpenLink');
+      actions.append(extLink);
+    }
+
+    if (!prop.is_selected) {
+      const selBtn = document.createElement('button');
+      selBtn.type = 'button';
+      selBtn.className = 'btn btn-secondary btn-sm';
+      selBtn.textContent = t('kpSelectAction');
+      selBtn.addEventListener('click', () => selectProposal(prop.id));
+      actions.append(selBtn);
+    }
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'btn btn-ghost btn-sm';
+    editBtn.textContent = t('editTip');
+    editBtn.addEventListener('click', () => startEditProposal(prop));
+    actions.append(editBtn);
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-danger-ghost btn-sm';
+    delBtn.textContent = t('deleteTip');
+    delBtn.addEventListener('click', () => removeProposal(prop));
+    actions.append(delBtn);
+
+    card.append(actions);
+    kpListEl.append(card);
+  }
+}
+
+function syncLotInState(updatedLot) {
+  if (!updatedLot) return;
+  const idx = lots.findIndex((l) => l.id === updatedLot.id);
+  if (idx !== -1) lots[idx] = updatedLot;
+  renderTable();
+}
+
+async function openProposalsModal(lot) {
+  activeKpLotId = lot.id;
+  resetKpForm();
+  document.getElementById('kp-lot-subtitle').textContent =
+    `${lot.company_product} · ${lot.lot_type || 'Тендер'} · ${formatMoney(lot.starting_amount)}`;
+  kpListEl.replaceChildren();
+  kpEmptyEl.hidden = true;
+  kpMarginBanner.hidden = true;
+  proposalsDialog.showModal();
+
+  const res = await apiFetch(`/api/lots/${lot.id}/proposals`);
+  const data = await res.json();
+  if (!res.ok) {
+    showToast(data.error || 'Xatolik');
+    return;
+  }
+  activeProposals = data.proposals || [];
+  syncLotInState(data.lot);
+  renderProposalsList(data.lot, activeProposals);
+}
+
+async function selectProposal(proposalId) {
+  const res = await apiFetch(`/api/proposals/${proposalId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_selected: true })
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    showToast(data.error || 'Xatolik');
+    return;
+  }
+  syncLotInState(data.lot);
+  const reloadRes = await apiFetch(`/api/lots/${activeKpLotId}/proposals`);
+  const reloadData = await reloadRes.json();
+  activeProposals = reloadData.proposals || [];
+  renderProposalsList(reloadData.lot, activeProposals);
+  showToast(t('kpSavedToast'));
+}
+
+async function removeProposal(prop) {
+  if (!window.confirm(t('kpDeleteAsk', prop.supplier_name))) return;
+  const res = await apiFetch(`/api/proposals/${prop.id}`, { method: 'DELETE' });
+  const data = await res.json();
+  if (!res.ok) {
+    showToast(data.error || 'Xatolik');
+    return;
+  }
+  activeProposals = activeProposals.filter((p) => p.id !== prop.id);
+  syncLotInState(data.lot);
+  renderProposalsList(data.lot, activeProposals);
+  if (Number(document.getElementById('kp-id').value) === prop.id) {
+    resetKpForm();
+  }
+  showToast(t('kpDeletedToast'));
+}
+
+function readFileAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const idx = result.indexOf(',');
+      resolve(idx !== -1 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('Faylni o‘qib bo‘lmadi'));
+    reader.readAsDataURL(file);
+  });
+}
+
+kpCurrencyEl.addEventListener('change', updateKpCurrencyUi);
+kpPriceEl.addEventListener('input', updateKpCurrencyUi);
+kpRateEl.addEventListener('input', updateKpCurrencyUi);
+kpCancelEditBtn.addEventListener('click', resetKpForm);
+document.getElementById('proposals-dialog-close').addEventListener('click', () => proposalsDialog.close());
+document.getElementById('kp-remove-file-btn').addEventListener('click', () => {
+  kpRemoveExistingFile = true;
+  kpCurrentFileBox.hidden = true;
+});
+
+kpForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  kpFormError.hidden = true;
+  document.getElementById('err-kp-supplier').textContent = '';
+  document.getElementById('err-kp-price').textContent = '';
+
+  const supplier = document.getElementById('kp-supplier').value.trim();
+  const price = parseNumericInput(kpPriceEl.value);
+  if (!supplier) {
+    document.getElementById('err-kp-supplier').textContent = t('kpErrSupplier');
+    document.getElementById('kp-supplier').focus();
+    return;
+  }
+  if (price === null) {
+    document.getElementById('err-kp-price').textContent = t('kpErrPrice');
+    kpPriceEl.focus();
+    return;
+  }
+
+  const file = kpFileInput.files?.[0];
+  if (file && file.size > 4 * 1024 * 1024) {
+    kpFormError.textContent = t('kpErrFileSize');
+    kpFormError.hidden = false;
+    return;
+  }
+
+  const saveBtn = document.getElementById('kp-save-btn');
+  saveBtn.disabled = true;
+
+  try {
+    let filePayload = null;
+    if (file) {
+      filePayload = {
+        name: file.name,
+        type: file.type || 'application/octet-stream',
+        dataBase64: await readFileAsBase64(file)
+      };
+    }
+
+    const kpId = document.getElementById('kp-id').value;
+    const payload = {
+      supplier_name: supplier,
+      supplier_contact: document.getElementById('kp-contact').value.trim(),
+      price,
+      currency: kpCurrencyEl.value,
+      exchange_rate: kpCurrencyEl.value === 'UZS' ? null : parseNumericInput(kpRateEl.value),
+      terms: document.getElementById('kp-terms').value.trim(),
+      file_url: document.getElementById('kp-file-url').value.trim(),
+      is_selected: document.getElementById('kp-selected').checked,
+      remove_file: kpRemoveExistingFile,
+      ...(filePayload ? { file: filePayload } : {})
+    };
+
+    const res = await apiFetch(kpId ? `/api/proposals/${kpId}` : `/api/lots/${activeKpLotId}/proposals`, {
+      method: kpId ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      kpFormError.textContent = data.error || 'Xatolik yuz berdi';
+      kpFormError.hidden = false;
+      return;
+    }
+
+    syncLotInState(data.lot);
+    resetKpForm();
+    const reloadRes = await apiFetch(`/api/lots/${activeKpLotId}/proposals`);
+    const reloadData = await reloadRes.json();
+    activeProposals = reloadData.proposals || [];
+    renderProposalsList(reloadData.lot, activeProposals);
+    showToast(t('kpSavedToast'));
+  } finally {
+    saveBtn.disabled = false;
   }
 });
 

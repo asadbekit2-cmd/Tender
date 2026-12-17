@@ -13,7 +13,13 @@ import {
   createSession,
   getSession,
   deleteSession,
-  DB_PATH
+  listProposalsByLot,
+  getProposal,
+  createProposal,
+  updateProposal,
+  deleteProposal,
+  DB_PATH,
+  UPLOADS_DIR
 } from './db.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -139,8 +145,8 @@ async function readJsonBody(req) {
   let totalSize = 0;
   for await (const chunk of req) {
     totalSize += chunk.length;
-    if (totalSize > 1024 * 1024) {
-      throw Object.assign(new Error('Payload too large'), { status: 413 });
+    if (totalSize > 6 * 1024 * 1024) {
+      throw Object.assign(new Error('Payload too large (max 4 MB file)'), { status: 413 });
     }
     chunks.push(chunk);
   }
@@ -257,6 +263,97 @@ function validateLotPayload(body, isPartial = false) {
   }
 
   return result;
+}
+
+const ALLOWED_CURRENCIES = new Set(['UZS', 'USD', 'RUB', 'EUR']);
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+
+function parseDecimal(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : null;
+  const cleaned = String(value)
+    .replace(/uzs|usd|rub|eur|сум|so'm|so‘m/gi, '')
+    .replace(/[\s,_'\u00A0]/g, (m) => (m === ',' ? '.' : ''));
+  if (!cleaned) return null;
+  const num = Number(cleaned);
+  return Number.isFinite(num) && num >= 0 ? num : null;
+}
+
+function validateProposalPayload(body, isPartial = false) {
+  const result = {};
+
+  if (!isPartial || body.supplier_name !== undefined) {
+    const supplier = String(body.supplier_name ?? '').trim();
+    if (!supplier) {
+      throw Object.assign(new Error('Yetkazib beruvchi nomi kiritilishi shart'), { status: 400 });
+    }
+    result.supplier_name = supplier;
+  }
+
+  if (!isPartial || body.supplier_contact !== undefined) {
+    result.supplier_contact = String(body.supplier_contact ?? '').trim();
+  }
+
+  if (!isPartial || body.currency !== undefined) {
+    const cur = String(body.currency ?? 'UZS').trim().toUpperCase();
+    result.currency = ALLOWED_CURRENCIES.has(cur) ? cur : 'UZS';
+  }
+
+  if (!isPartial || body.price !== undefined) {
+    const price = parseDecimal(body.price);
+    if (price === null) {
+      throw Object.assign(new Error('Taklif narxi to‘g‘ri kiritilishi shart'), { status: 400 });
+    }
+    result.price = price;
+  }
+
+  if (!isPartial || body.exchange_rate !== undefined) {
+    result.exchange_rate = parseDecimal(body.exchange_rate);
+  }
+
+  if (!isPartial || body.terms !== undefined) {
+    result.terms = String(body.terms ?? '').trim();
+  }
+
+  if (!isPartial || body.file_url !== undefined) {
+    const rawUrl = String(body.file_url ?? '').trim();
+    const safeUrl = sanitizeUrl(rawUrl);
+    if (rawUrl && !safeUrl) {
+      throw Object.assign(new Error('Fayl havolasi http:// yoki https:// bilan boshlanishi kerak'), { status: 400 });
+    }
+    result.file_url = safeUrl;
+  }
+
+  if (!isPartial || body.is_selected !== undefined) {
+    result.is_selected = Boolean(body.is_selected);
+  }
+
+  if (result.currency === 'UZS' && result.price !== undefined) {
+    result.exchange_rate = null;
+    result.price_uzs = Math.round(result.price);
+  } else if (result.price !== undefined) {
+    result.price_uzs = result.exchange_rate ? Math.round(result.price * result.exchange_rate) : null;
+  }
+
+  return result;
+}
+
+async function saveLocalFileUpload(fileObj) {
+  if (!fileObj || !fileObj.dataBase64 || !fileObj.name) return null;
+  const buf = Buffer.from(String(fileObj.dataBase64), 'base64');
+  if (buf.length === 0) return null;
+  if (buf.length > MAX_UPLOAD_BYTES) {
+    throw Object.assign(new Error('Fayl hajmi 4 MB dan oshmasligi kerak'), { status: 400 });
+  }
+  const safeName = path.basename(String(fileObj.name)).replace(/[^\w.\-\u0400-\u04FF ]+/g, '_').slice(0, 120) || 'proposal';
+  const fileKey = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}-${safeName}`;
+  await fs.writeFile(path.join(UPLOADS_DIR, fileKey), buf);
+  return {
+    file_key: fileKey,
+    file_name: safeName,
+    file_type: String(fileObj.type || 'application/octet-stream').slice(0, 120),
+    file_size: buf.length
+  };
 }
 
 function csvCell(value) {
@@ -473,6 +570,97 @@ const server = http.createServer(async (req, res) => {
         const deleted = deleteLot(id);
         if (!deleted) return sendError(res, 404, 'Lot topilmadi');
         return sendJson(res, 200, { deleted: true, id });
+      }
+    }
+
+    const lotProposalsMatch = pathname.match(/^\/api\/lots\/(\d+)\/proposals$/);
+    if (lotProposalsMatch) {
+      const lotId = Number(lotProposalsMatch[1]);
+      const lot = getLot(lotId);
+      if (!lot) return sendError(res, 404, 'Lot topilmadi');
+
+      if (req.method === 'GET') {
+        return sendJson(res, 200, { lot, proposals: listProposalsByLot(lotId) });
+      }
+      if (req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const data = validateProposalPayload(body, false);
+        const uploaded = await saveLocalFileUpload(body.file);
+        const created = createProposal({
+          lot_id: lotId,
+          ...data,
+          file_key: uploaded?.file_key || '',
+          file_name: uploaded?.file_name || '',
+          file_type: uploaded?.file_type || '',
+          file_size: uploaded?.file_size || 0
+        });
+        return sendJson(res, 201, { proposal: created, lot: getLot(lotId) });
+      }
+    }
+
+    const proposalFileMatch = pathname.match(/^\/api\/proposals\/(\d+)\/file$/);
+    if (proposalFileMatch && req.method === 'GET') {
+      const id = Number(proposalFileMatch[1]);
+      const prop = getProposal(id);
+      if (!prop || !prop.file_key) return sendError(res, 404, 'Fayl topilmadi');
+      const target = path.join(UPLOADS_DIR, path.basename(prop.file_key));
+      try {
+        const data = await fs.readFile(target);
+        const encodedName = encodeURIComponent(prop.file_name || 'proposal');
+        res.writeHead(200, {
+          'Content-Type': prop.file_type || 'application/octet-stream',
+          'Content-Disposition': `inline; filename*=UTF-8''${encodedName}`,
+          'Cache-Control': 'private, max-age=300'
+        });
+        res.end(data);
+      } catch {
+        sendError(res, 404, 'Fayl topilmadi');
+      }
+      return;
+    }
+
+    const proposalMatch = pathname.match(/^\/api\/proposals\/(\d+)$/);
+    if (proposalMatch) {
+      const id = Number(proposalMatch[1]);
+      const existing = getProposal(id);
+      if (!existing) return sendError(res, 404, 'Taklif topilmadi');
+
+      if (req.method === 'PATCH' || req.method === 'PUT') {
+        const body = await readJsonBody(req);
+        const data = validateProposalPayload(body, req.method === 'PATCH');
+
+        if (req.method === 'PATCH' && (body.price !== undefined || body.currency !== undefined || body.exchange_rate !== undefined)) {
+          const effCurrency = data.currency ?? existing.currency;
+          const effPrice = data.price !== undefined ? data.price : existing.price;
+          const effRate = data.exchange_rate !== undefined ? data.exchange_rate : existing.exchange_rate;
+          if (effCurrency === 'UZS') {
+            data.exchange_rate = null;
+            data.price_uzs = Math.round(effPrice);
+          } else {
+            data.price_uzs = effRate ? Math.round(effPrice * effRate) : null;
+          }
+        }
+
+        const uploaded = await saveLocalFileUpload(body.file);
+        if (uploaded) {
+          if (existing.file_key) {
+            const oldFile = path.join(UPLOADS_DIR, path.basename(existing.file_key));
+            fs.unlink(oldFile).catch(() => {});
+          }
+          Object.assign(data, uploaded);
+        } else if (body.remove_file && existing.file_key) {
+          const oldFile = path.join(UPLOADS_DIR, path.basename(existing.file_key));
+          fs.unlink(oldFile).catch(() => {});
+          Object.assign(data, { file_key: '', file_name: '', file_type: '', file_size: 0 });
+        }
+
+        const updated = updateProposal(id, data);
+        return sendJson(res, 200, { proposal: updated, lot: getLot(existing.lot_id) });
+      }
+      if (req.method === 'DELETE') {
+        const lotId = existing.lot_id;
+        deleteProposal(id);
+        return sendJson(res, 200, { deleted: true, id, lot: getLot(lotId) });
       }
     }
 

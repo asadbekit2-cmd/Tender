@@ -11,6 +11,7 @@
     "node": ">=22.5.0"
   },
   "dependencies": {
+    "@netlify/blobs": "^11.1.13",
     "@netlify/database": "^2.0.4",
     "@netlify/functions": "^6.2.0"
   }
